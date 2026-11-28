@@ -117,13 +117,13 @@ def main():
           (rc, code, 'Model check, due now' in text, 'get_usage' in text, 'labeled Weekly / Fable' in text,
            os.path.isfile(state) and read(state).isdigit() and abs(int(read(state)) - time.time()) < 120),
           ('0', 0, True, True, True, True))
-    check('  the check names the rule: since 1.24.0 (SMADPickleBot #1475) 95, or the rate carried forward an hour reaching 99, switches to the newest Opus, '
+    check('  the check names the rule: since 1.42.0 (SMADPickleBot #2628) 90, or the rate carried forward an hour reaching 99, switches to the newest Opus, '
           'under it the newest Fable, the ids from the picker, a peer for your own',
-          ('95 or more' in text, 'carried forward one hour' in text, 'reaches 99' in text, '99 or more' in text.split('(2)')[0],
+          ('90 or more' in text, 'carried forward one hour' in text, 'reaches 99' in text, '99 or more' in text.split('(2)')[0],
            'newest Opus' in text, 'newest Fable' in text, 'list-ids' in text,
            'peer session' in text, 'only when something was switched, refused or started;' in text),
           (True, True, True, False, True, True, True, True, True))
-    check('  with no reading on record the text says the 95 rule stands alone, and the check ends by noting this reading, the script named',
+    check('  with no reading on record the text says the 90 rule stands alone, and the check ends by noting this reading, the script named',
           ('No earlier reading is on record' in text, f"(4) The reading: run bash '{LIB_DIR}/model-check-hold.sh' note" in text,
            'late by' in text),
           (True, True, False))
@@ -423,7 +423,36 @@ def main():
     with open(state2, 'w', encoding='utf-8') as f:
         f.write('0\n')
     out, code = clock(state2, event='PostToolUse')
-    check('  a tool result never carries the check, and leaves the mark alone', ('Model check' in context(out), read(state2)), (False, '0'))
+    ctx = context(out)
+    check('  since 1.42.0 (#2628) a tool result carries a due check too, after the clock, and moves the mark',
+          (code, ctx.startswith('Pacific clock: '), 'Model check, due now' in ctx, read(state2) != '0'), (0, True, True, True))
+    out, code = clock(state2, event='PostToolUse')
+    check('  the next tool result carries the clock alone', ('Model check' in context(out), context(out).startswith('Pacific clock: ')), (False, True))
+
+    # 1.42.0 (SMADPickleBot #2628): near the line, every 10 minutes.
+    nstate = os.path.join(d, 'near.last')
+    nfile = nstate + '.fable'
+    nhold = nstate + '.hold'
+
+    def near(reading, mark_age, hold_at=None):
+        write(nstate, f'{int(time.time()) - mark_age}\n')
+        write(nfile, reading + '\n')
+        write(nhold, f'{hold_at}\n' if hold_at else '0\n')
+        return lib(nstate, hold=nhold)[1]
+    now = int(time.time())
+    check('the positive case: a reading of 85 makes the check due 11 minutes after the last one, not an hour',
+          'Model check, due now' in near(f'{now - 660} 85', 660), True)
+    check('  a reading of 84 keeps the hour: 11 minutes is not due', near(f'{now - 660} 84', 660), '')
+    check('  at 85, 9 minutes is not due yet', near(f'{now - 540} 85', 540), '')
+    check('  a reading over a day old is no reason to look sooner', near(f'{now - 2 * 86400} 97', 660), '')
+    check('  under a hold ahead the hour stands (every session is on Opus already)',
+          near(f'{now - 660} 100', 660, hold_at=now + 3600), '')
+    check('  a garbled reading keeps the hour', near('yesterday ninety', 660), '')
+    write(nstate, f'{now - 660}\n')
+    write(nfile, f'{now - 660} 85\n')
+    write(nhold, '0\n')
+    check('  CLAUDE_MODEL_CHECK_EVERY, the suite\'s own interval, wins over the near rule (an hour: 11 minutes is not due)',
+          lib(nstate, hold=nhold, CLAUDE_MODEL_CHECK_EVERY='3600')[1], '')
     out, code = clock(state2, desktop=False)
     check('  a session outside the desktop app gets the clock alone', ('Model check' in context(out), context(out).startswith('Pacific clock: ')), (False, True))
 

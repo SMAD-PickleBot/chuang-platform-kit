@@ -25,7 +25,8 @@
 # `hooks.PostToolUse` (no matcher) beside the UserPromptSubmit entry.
 #
 # Since 11/7/26 (1.16.0) the prompt branch also carries the model check (SMADPickleBot #423): model-check.lib.sh, sourced
-# below, hands the prompted desktop session the hour's check once an hour per box and nothing otherwise.
+# below, hands the prompted desktop session the hour's check once an hour per box and nothing otherwise. Since 1.42.0
+# (SMADPickleBot #2628) the tool-result branch carries it too, and it falls due every 10 minutes near the line.
 input=""
 MODEL_CHECK_TEXT=""
 [ -t 0 ] || IFS= read -r -d '' -t 1 input 2>/dev/null
@@ -78,6 +79,10 @@ if [ "$event" = PostToolUse ]; then
   scdir="${BASH_SOURCE[0]%/*}"
   [ "$scdir" = "${BASH_SOURCE[0]}" ] && scdir=.
   [ -f "$scdir/skill-current.lib.sh" ] && . "$scdir/skill-current.lib.sh" && skill_current
+  # The model check on tool results too (1.42.0, SMADPickleBot #2628): a session's own long turn has no prompt, and on
+  # 11/28/26 the Fable window went from 94 to 100 inside one. Builtins only unless the check falls due.
+  [ -f "$scdir/model-check.lib.sh" ] && . "$scdir/model-check.lib.sh" && model_check
+  [ -n "$MODEL_CHECK_TEXT" ] && SKILL_CURRENT_TEXT="${SKILL_CURRENT_TEXT:+$SKILL_CURRENT_TEXT }$MODEL_CHECK_TEXT"
   # The time alone on a tool result (1.31.0, SMADPickleBot #1807; Gene, 11/18/26 4:20 AM PT, "Do all 5 cuts"): the
   # instruction rides every prompt's line and the stamp gate enforces it, so repeating it on every tool result cost
   # about 50 tokens a call for nothing.
