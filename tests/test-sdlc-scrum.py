@@ -427,9 +427,65 @@ check("  0.69.0: a wait whose other-repository tickets have all closed since it 
       ([a for a in p['actions'] if a[0] in ('link', 'light')], p['state'], 'acme/kit#174' in p['change']),
       ([('light', 'shipyard')], 'every ticket its wait names or links is closed', True))
 p = splan(card(light='busy'), kit, foreign=[('acme/kit#174', 'CLOSED', after), ('acme/kit#175', 'OPEN', '')])
-check('  one of them still open keeps it waiting, blocked and linked to nothing here',
+check("  0.71.0: one of them still open keeps it waiting, and its owner's `scheduled` shows the scheduled light, linked "
+      'to nothing here',
+      ([a for a in p['actions'] if a[0] in ('link', 'light', 'label')], p['state'].startswith('scheduled for')),
+      ([('light', 'scheduled')], True))
+blocked_kit = S.scrum_line([say('Scrum: blocked on the next ship, which closes acme/kit#174 and acme/kit#175 | eta 11/11/26 6 PM', 30)], LOGIN)
+p = splan(card(light='busy'), blocked_kit, foreign=[('acme/kit#174', 'CLOSED', after), ('acme/kit#175', 'OPEN', '')])
+check('  the same wait written `blocked on`, one of its tickets still open: blocked, and linked to nothing here',
       ([a for a in p['actions'] if a[0] in ('link', 'light', 'label')], p['state'].startswith('blocked on')),
       ([('light', 'blocked'), ('label', 'blocked')], True))
+# 0.71.0 (SMADPickleBot #2633; Gene, 11/28/26 5:02 PM PT: "If it is waiting on a future event and has an ETA, then the
+# ticket is Scheduled not Blocked, so the Light needs to change"): a closed ticket never makes a wait blocked, and the
+# owner's `scheduled` always shows the scheduled light. The three cards' own lines that sat blocked that day.
+before = (NOW - timedelta(hours=3)).strftime('%Y-%m-%dT%H:%M:%SZ')
+w2621 = S.scrum_line([say("Scrum: scheduled | the ship of slice A (a49a046d, on the dock: the sender's rows) | eta 11/28/26 11:59 PM PT", 60)], LOGIN)
+p = splan(card(light='stop', labels=('blocked',)), w2621, blockers=[(2618, 'CLOSED')], blockers_closed=before)
+check("0.71.0, the positive case (#2621's line): a scheduled wait linked only to a ticket that closed before it was "
+      'written shows the scheduled light, loses the blocked label and asks nothing before its ETA',
+      (w2621.get('said'), sorted(a for a in p['actions'] if a[0] in ('light', 'label', 'unlabel', 'link')),
+       p['state'].startswith('scheduled for the ship of slice A'), p['question']),
+      ('scheduled', [('light', 'scheduled'), ('unlabel', 'blocked')], True, ''))
+w2502 = S.scrum_line([say("Scrum: blocked on the desktop's 1:30 AM PT Daily Bill of 11/29/26 reading GitHub's billing | eta 11/29/26 11:59 PM PT", 60)], LOGIN)
+p = splan(card(light='stop', labels=('blocked',)), w2502, blockers=[(2533, 'CLOSED')], blockers_closed=before)
+check("  #2502's: a `blocked on` wait whose one link closed before it was written shows the scheduled light too",
+      (w2502.get('said'), sorted(a for a in p['actions'] if a[0] in ('light', 'label', 'unlabel', 'link'))),
+      (None, [('light', 'scheduled'), ('unlabel', 'blocked')]))
+w2417 = S.scrum_line([say("Scrum: scheduled | three whole days of the bill, and Cloud Scheduler's after #2338's 12 jobs | eta 11/29/26 5:30 AM PT", 60)], LOGIN)
+p = splan(card(light='stop', labels=('blocked',)), w2417, blockers=[(2338, 'CLOSED')], blockers_closed=before)
+check("  #2417's: a scheduled wait naming a shipped ticket as context shows the scheduled light, nothing linked again",
+      sorted(a for a in p['actions'] if a[0] in ('light', 'label', 'unlabel', 'link')), [('light', 'scheduled'), ('unlabel', 'blocked')])
+wctx = S.scrum_line([say('Scrum: blocked on the Monday police email, the one #2100 set up | eta 11/11/26 6 PM', 60)], LOGIN)
+p = splan(card(light='busy'), wctx, named_states={2100: 'CLOSED'})
+check('  a `blocked on` wait naming a closed ticket the sweep read before any link: scheduled, and the link made',
+      sorted(a for a in p['actions'] if a[0] in ('light', 'label', 'link')), [('light', 'scheduled'), ('link', 2100)])
+p = splan(card(light='busy'), wctx, named_states={2100: 'OPEN'})
+check('  the same ticket still open, or not read at all: blocked, as before',
+      (sorted(a for a in p['actions'] if a[0] in ('light', 'label')),
+       sorted(a for a in splan(card(light='busy'), wctx)['actions'] if a[0] in ('light', 'label'))),
+      ([('label', 'blocked'), ('light', 'blocked')], [('label', 'blocked'), ('light', 'blocked')]))
+p = splan(card(light='busy'), w2621, blockers=[(2618, 'OPEN')])
+check("  the owner's `scheduled` wins over a link still open: a dated event is no block",
+      sorted(a for a in p['actions'] if a[0] in ('light', 'label')), [('light', 'scheduled')])
+p = splan(card(light='clock'), S.scrum_line([say('Scrum: scheduled | the dry run | eta 10/28/26 9 AM')], LOGIN))
+check('  past its ETA a scheduled wait is asked for its new end in its own word',
+      ('`Scrum: scheduled | the dry run | eta <when>`' in p['question'], '`Scrum: blocked on' in p['question']), (True, False))
+w1690 = S.scrum_line([say("Scrum: scheduled | Gene's first drag of ChuangFinance's SHIP card to Ship | eta 11/11/26", 60)], LOGIN)
+p = splan(card(light='clock'), w1690, blockers=[(1829, 'CLOSED')], blockers_closed=after, blockers_closed_at={1829: after})
+check("  #1690's: an old link closing after a scheduled wait was written does not end it; only the tickets its own words "
+      'name do',
+      ([a for a in p['actions'] if a[0] in ('light', 'label', 'unlabel')], p['state'].startswith('scheduled for'), p['change']),
+      ([], True, ''))
+b1690 = S.scrum_line([say("Scrum: blocked on Gene's first drag of the SHIP card | eta 11/11/26", 60)], LOGIN)
+p = splan(card(light='stop'), b1690, blockers=[(1829, 'CLOSED')], blockers_closed=after, blockers_closed_at={1829: after})
+check('  the same wait written `blocked on` is ended by its link closing after it, as 0.46.0 had it',
+      p['state'], 'every ticket its wait names or links is closed')
+named_after = S.scrum_line([say('Scrum: scheduled | the release that closes #3001 | eta 11/11/26', 60)], LOGIN)
+p = splan(card(light='clock'), named_after, blockers=[(3001, 'CLOSED'), (1829, 'OPEN')], blockers_closed=after,
+          blockers_closed_at={3001: after, 1829: ''})
+check('  a ticket the scheduled wait names closing after it ends the wait, whatever old link is still open',
+      (p['state'], 'Unblocked' in p['change'], '#1829' in p['change']), ('every ticket its wait names or links is closed', True, False))
 check("  the sweep reads another repository's ticket there: the reference parsed with its repository",
       [(m.group(1), m.group(2)) for m in S.REF_RE.finditer(kit['ask'])], [('acme/kit', '174'), ('acme/kit', '175')])
 check('  a scheduled card is no card its owner is told to start',
@@ -538,6 +594,39 @@ check('the same question is not asked twice', (len(letters), any('asked Ann' in 
 dry = Board({'status:"Building"': [dict(card(603, light='busy'), status='Building')]}, issues={603: issue(603)})
 S.sweep(CFG, S.GitHub(CFG, run=dry, dry=True), Records(), now=NOW, dry=True)
 check('a dry run writes nothing', dry.writes, [])
+# 0.71.0 (SMADPickleBot #2633; Gene, 11/28/26 5:02 PM PT: "stop saying the same damn thing every 30 minutes on the
+# ticket"): the card's one status comment is found whoever wrote it, and a finding that did not change writes nothing.
+building = say('Scrum: building | eta 11/11/26 6 PM', 30)
+by_app = {'body': S.MARKER + ' · 10/29/26 11:00 AM PT\n\n- Found: x\n- Did: nothing\n\n— **Picklebot** · pipeline',
+          'createdAt': (NOW - timedelta(minutes=40)).strftime('%Y-%m-%dT%H:%M:%SZ'),
+          'author': {'login': 'acme-pipeline', '__typename': 'Bot'}, 'databaseId': 77}
+by_lead = dict(by_app, author={'login': LOGIN, '__typename': 'User'}, databaseId=70,
+               createdAt=(NOW - timedelta(minutes=90)).strftime('%Y-%m-%dT%H:%M:%SZ'))
+one = lambda comments: Board({'status:"Building"': [dict(card(620, light='busy'), status='Building')], 'is:closed': [],  # noqa: E731
+                              'is:draft': []}, issues={620: issue(620, comments)})
+kept = Records()
+app_gh = one([building, by_lead, by_app])
+S.sweep(CFG, S.GitHub(CFG, run=app_gh), kept, now=NOW)
+writes = [w for w in app_gh.writes if w[0] in ('comment', 'edit')]
+check("0.71.0, the positive case: the status comment an app wrote is edited in place (the newest of the sweep's own), "
+      'never a second one posted', [w[:2] for w in writes], [('edit', 77)])
+same = dict(by_app, body=writes[0][2] + '\n\n— **Picklebot** · pipeline')
+again = one([building, same])
+S.sweep(CFG, S.GitHub(CFG, run=again), kept, now=NOW)
+second = [w for w in again.writes if w[0] in ('comment', 'edit')]
+check('  the next sweep, its question already asked, edits that comment once (Did: nothing), never a second posted',
+      ([w[:2] for w in second], second[0][2].endswith('- Did: nothing') if second else None), ([('edit', 77)], True))
+settled = dict(by_app, body=second[0][2] + '\n\n— **Picklebot** · pipeline') if second else same
+quiet = one([building, settled])
+S.sweep(CFG, S.GitHub(CFG, run=quiet), kept, now=NOW + timedelta(minutes=30))
+check('  and a sweep finding the same again writes nothing at all: no edit and no new comment',
+      [w for w in quiet.writes if w[0] in ('comment', 'edit')], [])
+check("  the comment's own test: the marker and an app or the lead as its author; a person's quote of it is not the sweep's",
+      (S._sweep_status(by_app, LOGIN), S._sweep_status(by_lead, LOGIN),
+       S._sweep_status(dict(by_app, author={'login': 'someone', '__typename': 'User'}), LOGIN),
+       S._sweep_status(dict(by_app, author={'login': 'acme-pipeline[bot]'}), LOGIN),
+       S._sweep_status(dict(by_app, body='> ' + by_app['body']), LOGIN)),
+      (True, True, False, True, False))
 # 0.26.0 (SMADPickleBot #1450): a card in the working column nobody has started is asked about again every
 # UNSTARTED_AGAIN_MINUTES, where every other question waits ASK_AGAIN_HOURS (a card dragged in at 9:22 AM sat until
 # 1:14 PM on one missed letter)

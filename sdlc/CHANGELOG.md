@@ -3,6 +3,30 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.71.0 - 2026-11-28 PT
+
+- The scrum master keeps one status comment on a card, and shows a wait for a dated event as scheduled
+  (SMADPickleBot #2633; Gene, 11/28/26 5:02 PM PT: "If it is waiting on a future event and has an ETA, then the ticket
+  is Scheduled not Blocked, so the Light needs to change. And stop saying the same damn thing every 30 minutes on the
+  ticket").
+  - `sweep` finds its own status comment whoever wrote it: the lead's login as before, or an app (`author.__typename`
+    Bot, or a login ending `[bot]`; `CARD_FIELDS` reads `__typename`). It looked for the lead's login alone, and once
+    SMADPickleBot's pipeline began writing as its GitHub App (11/28/26 1:03 AM PT) it found none and posted a new
+    comment on every run: 37 on SMADPickleBot #2502 by 5:03 PM PT. The comment is edited in place, and not written at
+    all while its Found and Did lines are unchanged.
+  - `plan`: an owner's `Scrum: scheduled | <what> | eta <when>` always shows the scheduled Light, with no blocked label
+    (`scrum_line` keeps the word as `said`). A `blocked on` wait shows the scheduled Light unless a ticket it names or
+    links is still open: a closed link, or a closed ticket named as context, no longer makes it blocked, and a ticket
+    the wait names but has not linked yet is read by the sweep in the same pass (`facts['named_states']`). In 0.70.0
+    any named or linked ticket made a wait blocked, a closed one included, and `scheduled` was read under the same test:
+    SMADPickleBot #2621, #2502 and #2417 sat blocked while each waited on a dated event. A wait past its ETA, or with
+    none, is asked for its new end in its own word.
+  - `plan`: an owner's `scheduled` wait ends on the tickets its own words name alone, each judged by its own close time
+    (`facts['blockers_closed_at']`); an old link is history, never the event it waits on. SMADPickleBot #1690 waited on
+    Gene's drag of ChuangFinance's SHIP card, and its old link to #1829 closing at 5:17 PM PT on 11/28/26 ended that
+    wait. A `blocked on` wait is still ended by any ticket it names or links closing after it (0.46.0).
+  - No signature changed.
+
 ## 0.70.0 - 2026-11-28 PT
 
 - `tickets.sweep` takes the triage label off a waiting ticket whose line is `Triage: none (why)` and leaves it open

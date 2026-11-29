@@ -8,10 +8,13 @@ An owner answers on the ticket with one line, the newest one by the repository's
   Scrum: next | after #N              it is the owner's next, after #N
   Scrum: blocked by #N | <who>        #N blocks it; <who> (a session, or the lead) can unblock it
   Scrum: blocked on <what> | eta <when>  it waits on something outside the board until about then (0.22.0); the
-                                      board's blocked Light, if it has one, shows either block
-  Scrum: scheduled | <what> | eta <when>  the same wait by its better name (0.63.0, SMADPickleBot #2200): on a board
-                                      with a scheduled Light, a wait that names and links no ticket shows that
-                                      Light and carries no blocked label, whichever of the two words wrote it
+                                      board's blocked Light, if it has one, shows either block, and on a board with
+                                      a scheduled Light this wait shows that one unless a ticket it names or links
+                                      is still open (0.71.0: a closed one never makes it blocked)
+  Scrum: scheduled | <what> | eta <when>  a wait on a date or an event (0.63.0, SMADPickleBot #2200): on a board with
+                                      a scheduled Light it always shows that Light and carries no blocked label
+                                      (0.71.0, SMADPickleBot #2633; Gene, 11/28/26 5:02 PM PT: "If it is waiting on
+                                      a future event and has an ETA, then the ticket is Scheduled not Blocked")
   Scrum: depends on #N                it cannot be finished until #N is: back to the next column
   Scrum: needs <lead> | <the ask>     it waits on the lead's decision, written in full
   Scrum: paused | <why>               its owner set it down: back to the next column, its light off
@@ -87,7 +90,7 @@ WORDS = ('MARKER', 'SENDER', 'BLOCKED_LABEL', 'PRIORITY_ASK', 'LIGHT_CLEAR')
 
 
 CARD_FIELDS = ('id state stateReason closedAt blockedBy(first: 20) { nodes { id number state closedAt } } '
-               'comments(last: 60) { nodes { databaseId body createdAt author { login } } }')
+               'comments(last: 60) { nodes { databaseId body createdAt author { login __typename } } }')
 CARD_QUERY = ('query($owner: String!, $repo: String!, $n: Int!) { repository(owner: $owner, name: $repo) { '
               f'issue(number: $n) {{ {CARD_FIELDS} }} }} }}')
 PREFETCH_CHUNK = 50   # issues a prefetch reads in one aliased query (#1207)
@@ -196,6 +199,7 @@ def scrum_line(comments, login: str, skip=()) -> dict:
             continue
         m = found[-1]
         kind, rest = m.group(1).lower(), m.group(2)
+        said = kind   # 0.71.0 (#2633): the word the owner wrote, kept when it was `scheduled` (always a scheduled wait)
         if kind == 'scheduled':
             # 0.63.0: `scheduled | <what> | eta <when>` (or `scheduled <what> | eta <when>`) is `blocked on <what>`
             # by another word, so every rule below reads one kind.
@@ -212,8 +216,11 @@ def scrum_line(comments, login: str, skip=()) -> dict:
             # wait, never the line's ETA or ref); the ETA only from a later part.
             ask, ref = parts[0], None
             eta = next((p[3:].strip() for p in parts[1:] if p.lower().startswith('eta')), '')
-        return {'kind': kind, 'ref': int(ref.group(2)) if ref else None, 'ref_repo': (ref.group(1) or '') if ref else '',
-                'who': who, 'eta': eta, 'ask': ask, 'at': c.get('createdAt')}
+        out = {'kind': kind, 'ref': int(ref.group(2)) if ref else None, 'ref_repo': (ref.group(1) or '') if ref else '',
+               'who': who, 'eta': eta, 'ask': ask, 'at': c.get('createdAt')}
+        if said == 'scheduled':
+            out['said'] = 'scheduled'
+        return out
     return {}
 
 
@@ -462,9 +469,22 @@ def plan(card: dict, facts: dict, state: dict, now: datetime, cfg: dict) -> dict
         linked_now = [b for b, _s in blockers]
         # 0.63.0 (SMADPickleBot #2200; Gene, 11/22/26: "maybe blocked is not a good label, we also need Scheduled for
         # ticket that is blocked until a time/event?", with 13 cards Blocked and three of them blocked on anybody): a
-        # wait that names and links no ticket is a date or an event, and on a board with a scheduled Light it shows
-        # that Light and carries no blocked label. A wait on tickets stays blocked, as `blocked by` is.
-        sched = bool(scheduled) and not named and not linked_now and not foreign
+        # wait on a date or an event shows a board's scheduled Light and carries no blocked label; a wait on tickets
+        # stays blocked, as `blocked by` is.
+        # 0.71.0 (SMADPickleBot #2633; Gene, 11/28/26 5:02 PM PT: "If it is waiting on a future event and has an ETA,
+        # then the ticket is Scheduled not Blocked, so the Light needs to change"): until now any ticket the wait named
+        # or linked made it blocked, a closed one included, and an owner's `scheduled` was read under the same test:
+        # #2621 (linked to #2618, closed before its wait was written), #2502 (linked to its own finished step 1) and
+        # #2417 (naming #2338, shipped) sat blocked while each waited on a dated event. Now the owner's `scheduled`
+        # always shows the scheduled Light, and a `blocked on` wait does unless a ticket it names or links is still
+        # open: a linked one by its link's state, one not linked yet by the sweep's own read (facts['named_states']),
+        # and open when it was not read.
+        explicit = line.get('said') == 'scheduled'
+        named_states = facts.get('named_states') or {}
+        named_open = [r for r in named if r in open_blockers
+                      or (r not in linked_now and named_states.get(r, 'OPEN') != 'CLOSED')]
+        on_tickets = bool(named_open or open_blockers or foreign_open)
+        sched = bool(scheduled) and (explicit or not on_tickets)
         wait_role, wait_light = ('scheduled', scheduled) if sched else ('blocked', blocked)
         word = 'scheduled for' if sched else 'blocked on'
         missing = [r for r in named if r not in linked_now]
@@ -475,11 +495,22 @@ def plan(card: dict, facts: dict, state: dict, now: datetime, cfg: dict) -> dict
         # passed or when it has none. A ticket that closed before the wait is context or an old link: #2106 and #2027
         # through old links, #1573 ("since #1572 shipped") and #2028 through tickets named as context, were unblocked by
         # 0.43.0 with their ETAs days ahead. 0.45.0 applied this to unnamed waits alone.
-        last_closed = max([facts.get('blockers_closed') or ''] + [at or '' for _r, s, at in foreign if s == 'CLOSED'])
+        # 0.71.0 (#2633): an owner's `scheduled` wait ends on the tickets its own words name alone, each by its own close
+        # time: an old link is history, never the event the card waits on (#1690 waited on Gene's drag of ChuangFinance's
+        # SHIP card, and its old link to #1829 closing at 11/28/26 5:17 PM PT ended that wait).
+        foreign_closed = [at or '' for _r, s, at in foreign if s == 'CLOSED']
+        if explicit:
+            closed_at = facts.get('blockers_closed_at') or {}
+            deciding, still_open = named or foreign, named_open or foreign_open
+            last_closed = max([closed_at.get(r) or '' for r in named] + foreign_closed + [''])
+        else:
+            deciding, still_open = named or linked_now or foreign, open_blockers or foreign_open
+            last_closed = max([facts.get('blockers_closed') or ''] + foreign_closed)
         closed_since = last_closed > (line.get('at') or '')
-        decides = bool(named or linked_now or foreign) and (closed_since or not (eta and eta > now))
-        if decides and not missing and not open_blockers and not foreign_open:
-            closed = [f'#{r}' for r in sorted(set(named) | set(linked_now))] + [r for r, _s, _at in foreign]
+        decides = bool(deciding) and (closed_since or not (eta and eta > now))
+        if decides and not missing and not still_open:
+            closed = ([f'#{r}' for r in sorted(set(named) | (set() if explicit else set(linked_now)))]
+                      + [r for r, _s, _at in foreign])
             out['state'] = 'every ticket its wait names or links is closed'
             if BLOCKED_LABEL in labels:
                 out['actions'].append(('unlabel', BLOCKED_LABEL))
@@ -500,13 +531,12 @@ def plan(card: dict, facts: dict, state: dict, now: datetime, cfg: dict) -> dict
         if write and 'ETA' in (cfg.get('fields') or {}):
             out['actions'].append(('eta', (write, line.get('at') or '')))
         out['state'] = f'{word} {what}' + (f', ETA {pt(eta)}' if eta else ', no ETA')
+        again = f'`Scrum: scheduled | {what} | eta <when>`' if sched else f'`Scrum: blocked on {what} | eta <when>`'
         if eta and eta <= now:
             out['question'] = (f"#{n} is {word} {what}, and its ETA ({pt(eta)}) has passed: is the wait over? "
-                               f"`Scrum: building | eta <when>` to pick it up, or `Scrum: blocked on {what} | eta <when>` "
-                               "with the new end of the wait.")
+                               f"`Scrum: building | eta <when>` to pick it up, or {again} with the new end of the wait.")
         elif not eta:
-            out['question'] = (f"#{n} is {word} {what} with no ETA: when should the wait be over? "
-                               f"`Scrum: blocked on {what} | eta <when>`.")
+            out['question'] = f"#{n} is {word} {what} with no ETA: when should the wait be over? {again}."
         return out
 
     linked = [b for b, _s in blockers]
@@ -1035,8 +1065,25 @@ def letter(owner: str, items, idle: dict = None) -> tuple:
 
 
 def comment_body(when: datetime, found: str, did: str) -> str:
-    """The card's one scrum master comment, edited in place each sweep: when, what it found and what it did."""
+    """The card's one scrum master comment, edited in place when what a sweep found or did changes (0.71.0): when, what
+    it found and what it did."""
     return f"{MARKER} · {pt(when)}\n\n- Found: {found or 'nothing to do'}\n- Did: {did or 'nothing'}"
+
+
+def _sweep_status(c: dict, login: str) -> bool:
+    """Whether a comment is the sweep's own status comment: it opens with the marker and its stamp, and its author is
+    the lead's login or an app (0.71.0, SMADPickleBot #2633: a host that writes as its GitHub App writes the sweep's
+    comments as the app)."""
+    author = c.get('author') or {}
+    who = author.get('login') or ''
+    return ((c.get('body') or '').startswith(MARKER + ' ·')
+            and (who == login or author.get('__typename') == 'Bot' or who.endswith('[bot]')))
+
+
+def _finding(body: str) -> tuple:
+    """A status comment's Found and Did lines, its stamp and a host's signature left out: what a sweep compares before
+    it writes (0.71.0, #2633: an unchanged finding writes nothing)."""
+    return tuple(ln.strip() for ln in (body or '').splitlines() if ln.strip().startswith(('- Found:', '- Did:')))
 
 
 class GitHub:
@@ -1246,6 +1293,8 @@ def sweep(cfg=None, gh=None, store=None, mail=None, now=None, dry=False, out=pri
         blockers = [(b['number'], b['state']) for b in (issue.get('blockedBy') or {}).get('nodes') or []]
         # 0.45.0 (#2146): when the last linked blocker closed, so a wait written after it is not read as waiting on it
         blockers_closed = max([b.get('closedAt') or '' for b in (issue.get('blockedBy') or {}).get('nodes') or []] or [''])
+        # 0.71.0 (#2633): each link's own close time, so a `scheduled` wait is judged by the tickets it names alone
+        blockers_closed_at = {b['number']: b.get('closedAt') or '' for b in (issue.get('blockedBy') or {}).get('nodes') or []}
         mark = store.get(_tickets.collection('starts'), str(n)) or {}
         last = datetime.fromtimestamp(mark['at_epoch'], timezone.utc) if mark.get('at_epoch') else None
         open_rows.append(c)
@@ -1284,15 +1333,21 @@ def sweep(cfg=None, gh=None, store=None, mail=None, now=None, dry=False, out=pri
         # time never counts here), and the other repositories' tickets the wait names, read in their own repository
         waiting = line.get('kind') in WAIT_KINDS and line.get('at')
         wait_answer = lead_answer(comments, login, gh_stamp(line['at'])) if waiting else {}
-        foreign = []
+        foreign, named_states = [], {}
         if line.get('kind') == 'blocked on':
+            linked = {b for b, _s in blockers}
             for m in REF_RE.finditer(line.get('ask') or ''):
                 if m.group(1) and m.group(1).lower() != cfg['repo'].lower():
                     other = gh.card(int(m.group(2)), repo=m.group(1)) or {}
                     foreign.append((f'{m.group(1)}#{m.group(2)}', other.get('state') or 'UNKNOWN', other.get('closedAt') or ''))
+                elif int(m.group(2)) not in (n, *linked) and int(m.group(2)) not in named_states:
+                    # 0.71.0 (#2633): a ticket the wait names but does not link yet is read now, so one named as closed
+                    # context never shows the card blocked for a sweep before its link does
+                    named_states[int(m.group(2))] = (gh.card(int(m.group(2))) or {}).get('state') or 'UNKNOWN'
         p = plan(card, {'line': line, 'blockers': blockers, 'last_commit': last, 'closed': closed, 'answer': answer,
                         'owner_building': owner_building, 'after': after, 'blockers_closed': blockers_closed,
-                        'wait_answer': wait_answer, 'foreign': foreign},
+                        'wait_answer': wait_answer, 'foreign': foreign, 'named_states': named_states,
+                        'blockers_closed_at': blockers_closed_at},
                  state, now, cfg)
         did = []
         needs = cfg['lights']['needs']
@@ -1388,13 +1443,16 @@ def sweep(cfg=None, gh=None, store=None, mail=None, now=None, dry=False, out=pri
         elif not key:
             for name in ('asked', 'asked_count', 'first_asked_at'):
                 state.pop(name, None)
-        mine = [x for x in comments if (x.get('author') or {}).get('login') == login
-                and (x.get('body') or '').startswith(MARKER + ' ·')]
+        # 0.71.0 (SMADPickleBot #2633; Gene, 11/28/26 5:02 PM PT: "stop saying the same damn thing every 30 minutes on
+        # the ticket"): the card's one status comment is the sweep's whoever wrote it, the lead's login or the host's app
+        # (from 11/28/26 1:03 AM PT SMAD's pipeline wrote as its app, and a lookup by the login alone found none and
+        # posted a new comment on every run: 37 on #2502), and it is not written again while its finding is unchanged.
+        mine = [x for x in comments if _sweep_status(x, login)]
         body = comment_body(now, p['state'], '; '.join(did))
-        if mine:
-            gh.edit_comment(mine[-1]['databaseId'], body)
-        else:
+        if not mine:
             gh.comment(n, body)
+        elif _finding(mine[-1].get('body')) != _finding(body):
+            gh.edit_comment(mine[-1]['databaseId'], body)
         if p['change']:
             gh.comment(n, f"{MARKER}: {p['change']}")
         if did:   # a host's listener skips this card's own edits for a while after (never its own trigger)
