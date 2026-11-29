@@ -1601,16 +1601,18 @@ def sweep(cfg=None, gh=None, store=None, mail=None, now=None, dry=False, out=pri
                 idling.pop(owner)
         for owner in idling:
             letters.setdefault(owner, [])
-        lines += keep_duties(store, open_rows, cfg, now, dry)
+        # 0.74.1: the record's own line is said after the sweep's, so an empty Shipyard still says it is empty
+        kept = keep_duties(store, open_rows, cfg, now, dry)
     else:
         warming, wrecked = {}, {}
+        kept = []
     lines += gh.flush()   # #1207: every field write this sweep decided, in one aliased mutation
     gh.batch = False
     lines += _send(unplaced, mail, dry, compose=unplaced_letter)
     lines += _send(letters, mail, dry, compose=lambda to, items: letter(to, items, idling.get(to)))
     lines += _send(warming, mail, dry, compose=warming_letter)
     lines += _send(wrecked, mail, dry, compose=wrecked_letter)
-    return lines or [f'scrum: the {_tickets.stage("shipyard", cfg)} is empty']
+    return (lines or [f'scrum: the {_tickets.stage("shipyard", cfg)} is empty']) + kept
 
 
 def ship_card_home(cfg, gh, dry: bool = False, ship_run=None, now: float = None) -> list:

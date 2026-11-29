@@ -1045,5 +1045,36 @@ check('  duties: each owner\'s next card, their working cards and their waiting 
       {'Ann': {'next': 3, 'next_title': 't3', 'building': [2], 'waiting': [5, 6]},
        'Lee': {'next': 8, 'next_title': 't8', 'building': [], 'waiting': []}})
 
+print('the duty record and the live mark (0.74.0, kit #199)')
+live = Records({('session_live', 'snow-white'): {'ticket': 12, 'at': (NOW - timedelta(minutes=3)).isoformat()},
+                ('session_live', 'ann'): {'ticket': 12, 'at': (NOW - timedelta(minutes=11)).isoformat()},
+                ('session_live', 'lee'): {'ticket': 12, 'at': 'not a time'}})
+check('the positive case: a mark three minutes old on the same card holds; another card, an old mark, an unreadable '
+      'mark or none never does',
+      (S.held_live(live, 'Snow White', 12, NOW), S.held_live(live, 'Snow White', 13, NOW),
+       S.held_live(live, 'Ann', 12, NOW), S.held_live(live, 'Lee', 12, NOW), S.held_live(live, 'Cap', 12, NOW)),
+      (True, False, False, False, False))
+kept_d = Records()
+check('  keep_duties writes the whole record once a sweep, and says how many owners it holds',
+      (S.keep_duties(kept_d, cards_d, CFGD, NOW), sorted(kept_d.get('session_duties', 'board')['owners'])),
+      (['scrum: duties written for 2 owner(s)'], ['Ann', 'Lee']))
+check('  a dry run writes nothing', (S.keep_duties(Records(), cards_d, CFGD, NOW, dry=True), len(Records().docs)),
+      (['scrum: duties for 2 owner(s) (dry run: not written)'], 0))
+
+
+class _NoWrite(Records):
+    def set(self, collection, doc_id, doc):
+        raise OSError('down')
+
+
+check('  a store that refuses never stops the sweep', S.keep_duties(_NoWrite(), cards_d, CFGD, NOW),
+      ['scrum: the duty record was not written (OSError); next sweep'])
+empty = Records()
+CFG_E = {k: v for k, v in CFG.items() if k not in ('ship_card', 'placeholders')}   # a board with nothing to keep
+got_e = S.sweep(CFG_E, S.GitHub(CFG_E, run=Board({'': []})), empty, now=NOW)
+check('  0.74.1: an empty Shipyard still says so, its empty duty record written and said after it',
+      (got_e[0].endswith(' is empty'), got_e[-1], empty.get('session_duties', 'board')['owners']),
+      (True, 'scrum: duties written for 0 owner(s)', {}))
+
 print(f'\n{len(fails)} failure(s)')
 sys.exit(1 if fails else 0)

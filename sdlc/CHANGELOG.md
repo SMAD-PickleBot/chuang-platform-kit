@@ -3,6 +3,13 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.74.1 - 2026-11-28 PT
+
+- An empty Shipyard says it is empty again: 0.74.0 added the duty record's line to the sweep's own lines, so a sweep
+  with nothing else to say returned only "duties written for 0 owner(s)". The record's line now follows the sweep's,
+  after the empty check (found by SMADPickleBot's #775 case before the pin moved). The kit's suite now covers
+  `held_live`, `keep_duties` (written, a dry run, a refusing store) and the empty sweep, which 0.74.0 shipped without.
+
 ## 0.74.0 - 2026-11-28 PT
 
 - The full sweep writes its duty record, `scrum.duties` whole, to the `duties` collection's `board` document {at, owners}
