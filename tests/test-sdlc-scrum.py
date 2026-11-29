@@ -993,5 +993,21 @@ finally:
     for name, fn in kept.items():
         setattr(S, name, fn)
 
+print('next card and duties (0.73.0, kit #198)')
+rowd = lambda n, light='', prio='P2', owner='Ann': dict(card(n, light, prio, owner), content={'number': n})  # noqa: E731
+CFGD = dict(CFG, lights=dict(CFG['lights'], pushing='push', blocked='stop', scheduled='wait'))
+cards_d = [rowd(1, 'later', 'P3'), rowd(2, 'busy', 'P3'), rowd(3, '', 'P2'), rowd(4, 'push', 'P1'), rowd(5, 'stop', 'P1'),
+           rowd(6, 'wait', 'P1'), rowd(7, 'ask', 'P1'), rowd(8, 'later', 'P2', owner='Lee'), {'title': 'a draft', 'owner': 'Ann'}]
+check('the positive case: the next card is the first by Priority, then a working card, then a queued one, then none, '
+      'never a pushing, blocked, scheduled or needs card, and never one the push excludes',
+      (S.next_card(cards_d, 'Ann', CFGD), S.next_card(cards_d, 'Ann', CFGD, exclude=(3,)),
+       S.next_card([rowd(1, 'later', 'P3'), rowd(2, 'busy', 'P3'), rowd(9, '', 'P3')], 'Ann', CFGD),
+       S.next_card(cards_d, 'Cap', CFGD)),
+      ((3, 't3'), (2, 't2'), (2, 't2'), None))
+check('  duties: each owner\'s next card, their working cards and their waiting ones; drafts left out',
+      S.duties(cards_d, CFGD),
+      {'Ann': {'next': 3, 'next_title': 't3', 'building': [2], 'waiting': [5, 6]},
+       'Lee': {'next': 8, 'next_title': 't8', 'building': [], 'waiting': []}})
+
 print(f'\n{len(fails)} failure(s)')
 sys.exit(1 if fails else 0)

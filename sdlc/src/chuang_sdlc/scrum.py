@@ -1015,6 +1015,43 @@ def idle_owners(cards, cfg: dict, starts: dict, now: datetime) -> dict:
     return out
 
 
+def next_card(cards, owner: str, cfg: dict, exclude=()):
+    """0.73.0 (chuang-platform-kit-tickets #198; Gene, 11/28/26 10:44 PM PT, "Yes" to one brain for what each session
+    should be doing): (number, title) of `owner`'s next shipyard card, or None. The one copy of the pick, moved from
+    SMADPickleBot's dock-push.next_card (#1512, #1551), which its dock push and its Stop hook's do_now.py call now. Their
+    own cards alone, never one in `exclude` (the cards a push just carried), a draft or placeholder (no number), or one
+    whose Light says it waits on something else (pushing, blocked, scheduled, needs); the first by Priority (P1 first,
+    none last), then a working card (a session builds one card at a time, so a working card it did not just push is one
+    it started and left), then a queued card, then one with no Light, then the lowest number. Pure."""
+    lights = cfg['lights']
+    waiting = {lights.get(r) for r in ('pushing', 'blocked', 'scheduled', 'needs')} - {'', None}
+    skip = set(exclude or ())
+    mine = [c for c in cards
+            if (c.get('content') or {}).get('number') and c.get('owner') == owner
+            and c['content']['number'] not in skip and c.get('light') not in waiting]
+    order = {lights.get('working'): 0, lights.get('queued'): 1}
+    mine.sort(key=lambda c: (c.get('priority') or 'P9', order.get(c.get('light'), 2), c['content']['number']))
+    return (mine[0]['content']['number'], mine[0].get('title') or '') if mine else None
+
+
+def duties(cards, cfg: dict) -> dict:
+    """0.73.0 (kit #198): {owner: {next, next_title, building, waiting}} for every owner of a shipyard card, the record
+    each session's keeper holds its turn against: `next` the card next_card names (None for none), `building` the
+    numbers of their working cards, `waiting` those of their blocked or scheduled cards. Pure; drafts and cards with no
+    owner are left out."""
+    lights = cfg['lights']
+    working = lights.get('working') or None
+    held = {lights.get(r) for r in ('blocked', 'scheduled')} - {'', None}
+    out = {}
+    for owner in sorted({c.get('owner') for c in cards if c.get('owner') and (c.get('content') or {}).get('number')}):
+        rows = [c for c in cards if c.get('owner') == owner and (c.get('content') or {}).get('number')]
+        got = next_card(cards, owner, cfg)
+        out[owner] = {'next': got[0] if got else None, 'next_title': got[1] if got else '',
+                      'building': sorted(c['content']['number'] for c in rows if working and c.get('light') == working),
+                      'waiting': sorted(c['content']['number'] for c in rows if c.get('light') in held)}
+    return out
+
+
 def idle_sweep(cfg: dict, cards, starts: dict, store, now: datetime, dry: bool = False) -> tuple:
     """(lines, {owner: item}) of a full sweep's idle owners (idle_owners), each item carrying `sweeps`, how many full
     sweeps in a row found the owner idle, and `since`, the first of them (the owner's record, IDLE_KEY in the sweep's

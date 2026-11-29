@@ -3,6 +3,15 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.73.0 - 2026-11-28 PT
+
+- `scrum.next_card(cards, owner, cfg, exclude=())`: the one pick of a session's next shipyard card, moved from
+  SMADPickleBot's dock-push.next_card (chuang-platform-kit-tickets #198; Gene, 11/28/26 10:44 PM PT, "Yes" to one brain
+  for what each session should be doing), so the dock push and the Stop hook's do_now.py call one copy: the first by
+  Priority, then a working card, then a queued one, then none; never pushing, blocked, scheduled or needs.
+- `scrum.duties(cards, cfg)`: {owner: {next, next_title, building, waiting}}, the record a session's keeper holds its
+  turn against. Suite: tests/test-sdlc-scrum.py.
+
 ## 0.72.0 - 2026-11-28 PT
 
 - An alert issue whose incident the watcher closed as stale is closed as not planned, never "said Fixed"
