@@ -9,6 +9,9 @@ Pinned (the positive case first):
   the fold in, and 30 quiet minutes later, a new revision serving, the sweep tells its Fixed once and closes it
 - a job's ERROR lines are held under its execution and told once, at the execution's end, with its step summary
 - configure: the watcher's own service is required, an unknown setting refused, and the watcher's own lines ignored
+- 0.5.0: a job's incident with no failure for job_stale_days (7) is closed as stale where "Also open" is written, its
+  reason kept as closed_why; a recent one, a service's, a held one and the caller's own are listed or left; 0 is
+  never; the one-off rule is unchanged; a row that cannot be judged is listed and never blanks the line
 
 Run:  python -B tests/test-alerts-engine.py
 """
@@ -284,6 +287,89 @@ check("  {} for no envelope, no message, no data, empty data, bad base64, bad UT
                              pushed(base64.b64encode(b'\xff').decode()), pushed(base64.b64encode(b'hello').decode()),
                              pushed(base64.b64encode(b'[1, 2]').decode()))],
       [{}] * 8)
+
+# 0.5.0 (SMADPickleBot #2588): a job's incident with no failure for job_stale_days is closed as stale in others_open.
+configure()
+NOW = '2026-11-28T12:00:00'
+EIGHT_DAYS = '2026-11-20T11:00:00+00:00'
+
+
+def inc(kind='job', label='nightly --task x', last=None, first=EIGHT_DAYS, **kw):
+    d = {'open': True, 'kind': kind, 'label': label, 'first_at': first}
+    if last is not None:
+        d['last_at'] = last
+    return dict(d, **kw)
+
+
+def judged(rows, key='other'):
+    """others_open over these incidents (written straight in, so nothing is published before it judges)."""
+    s = Store()
+    for k, d in rows.items():
+        s.d[('inc', k)] = dict(d)
+    del PUBLISHED[:]
+    return E.others_open(ctx(s, Outbox(), NOW), key), s
+
+
+line, s = judged({'job:old': inc(last=EIGHT_DAYS)})
+kept = s.d[('inc', 'job:old')]
+check('the positive case: a job incident 8 days quiet is closed as stale, its reason kept and published, not listed',
+      (line, kept['open'], kept['closed_at'], kept['closed_why'], PUBLISHED),
+      ('Still fine: no other alert is open', False, '2026-11-28T12:00:00+00:00', 'stale: no failure in 7 days',
+       [('job:old', False)]))
+line, s = judged({'job:new': inc(label='nightly', last='2026-11-26T12:00:00+00:00')})
+check('  a job incident 2 days quiet is listed and left open', (line, s.d[('inc', 'job:new')]['open']),
+      ('Also open: nightly', True))
+check('  exactly 7 days quiet is still listed (only more than the days closes it)',
+      judged({'job:edge': inc(label='edge', last='2026-11-21T12:00:00+00:00')})[0], 'Also open: edge')
+check('  a job that failed again 6 days in keeps its incident at 8 days: its last_at is read, not its first_at',
+      judged({'job:again': inc(label='again', last='2026-11-26T11:00:00+00:00')})[0], 'Also open: again')
+line, s = judged({'service:site': inc(kind='service', label='site', last=EIGHT_DAYS),
+                  'schedule:x': inc(kind='schedule', label='x', last=EIGHT_DAYS)})
+check("  a service's or a schedule's incident 8 days quiet is not this rule's", (line, s.d[('inc', 'service:site')]['open']),
+      ('Also open: site, x', True))
+E.configure(job_stale_days=0)
+never = judged({'job:old': inc(label='old', last=EIGHT_DAYS)})[0]
+E.configure(job_stale_days=3)
+line, s = judged({'job:mid': inc(label='mid', last='2026-11-24T11:00:00+00:00')})
+E.configure(job_stale_days=E.JOB_STALE_DAYS)
+check("  job_stale_days=0 never closes one; the host's own days are the reason's words",
+      (never, line, s.d[('inc', 'job:mid')]['closed_why']),
+      ('Also open: old', 'Still fine: no other alert is open', 'stale: no failure in 3 days'))
+E.configure(one_off='cmd ')
+line, s = judged({'job:cmd': inc(label='cmd x', last='2026-11-26T11:00:00+00:00'),
+                  'task:t1': inc(kind='task', label='game action t1', last='2026-11-26T11:00:00+00:00'),
+                  'job:cmd2': inc(label='cmd y', last='2026-11-28T00:00:00+00:00')})
+E.configure(one_off='')
+check('  the one-off and task rule is unchanged: after 36 hours, said as a one-off run',
+      (line, s.d[('inc', 'job:cmd')]['closed_why'], s.d[('inc', 'task:t1')]['closed_why']),
+      ('Also open: cmd y', 'stale: a one-off run', 'stale: a one-off run'))
+line, s = judged({'job:held': inc(label='held', last=EIGHT_DAYS, held=True), 'job:mine': inc(label='mine', last=EIGHT_DAYS)},
+                 key='job:mine')
+check("  a held incident and the caller's own are never listed or closed",
+      (line, s.d[('inc', 'job:held')]['open'], s.d[('inc', 'job:mine')]['open']),
+      ('Still fine: no other alert is open', True, True))
+
+
+class Unreadable:
+    """A stamp whose text cannot be had: the judge raises on it, past parse_ts's own refusals."""
+
+    def __str__(self):
+        raise RuntimeError('unreadable')
+
+
+line, s = judged({'job:none': {'open': True, 'kind': 'job', 'label': 'no stamp'},
+                  'job:bad': inc(label='bad stamp', last='not a time'),
+                  'job:boom': inc(label='boom', last=Unreadable()),
+                  'job:old': inc(label='old', last=EIGHT_DAYS),
+                  'job:first': inc(label='first only')})
+check('  no stamp, or one that cannot be read, stays listed; a row that raises blanks nothing; first_at stands in',
+      (line, s.d[('inc', 'job:old')]['open'], s.d[('inc', 'job:first')]['open']),
+      ('Also open: bad stamp, boom, no stamp', False, False))
+SAMPLES = [inc(last=EIGHT_DAYS), inc(last='2026-11-20T11:00:00'), inc(last='2026-11-27T11:00:00+00:00'),
+           inc(kind='service', last='2026-11-01T00:00:00+00:00'), {'kind': 'job'}]
+check('  stale is bool(stale_why), a zoneless stamp read as UTC',
+      ([E.stale(d, at(NOW)) for d in SAMPLES], [bool(E.stale_why(d, at(NOW))) for d in SAMPLES]),
+      ([True, True, False, False, False], [True, True, False, False, False]))
 
 print(f"\n{len(fails)} failure(s)")
 sys.exit(1 if fails else 0)

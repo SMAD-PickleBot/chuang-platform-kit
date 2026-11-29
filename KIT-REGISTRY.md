@@ -1780,7 +1780,8 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 
 | Name | Purpose |
 |---|---|
-| `job_entry(jobs, job, variant=, unknown=, twin_suffix=)` | A job's entry with its variant's keys over the job's own. A job named `<listed job><twin_suffix>` is that job's dev twin, which only a deploy's smoke runs: its entry says a release failed on its dev rung and was rolled back. A job not listed gets an entry tha… |
+| `variant_entry(variants, variant)` | A run's variant keys from a job's `variants`: the exact key first; else the entry of the longest key ending in `*` whose stem (the key before its `*`) the arguments start with, so a bare `*` is the last resort; else {}. A run whose arguments carry a date or a… |
+| `job_entry(jobs, job, variant=, unknown=, twin_suffix=)` | A job's entry with its variant's keys over the job's own (variant_entry: an exact key, else the longest `*` stem the arguments start with). A job named `<listed job><twin_suffix>` is that job's dev twin, which only a deploy's smoke runs: its entry says a rele… |
 | `schedule_entry(schedules, job_id, prefixes=, unknown=)` | A scheduler job's entry by its id, else by the first of `prefixes` its id starts with, else one that names it. |
 | `task_entry(actions, action, unknown=)` | A queued task's entry by the action its name begins with, else one that names the action. |
 | `line_rule(rules, service, line)` | The index of the first of `rules` ((service, pattern, entry), ...) for `service` whose pattern `line` matches, or None. A rule names the actual failure where the service's own entry guesses at the usual one. |
@@ -1844,8 +1845,9 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `Context.store()` | The store, made on first use. |
 | `Context.google()` | Google's reads, made on first use. |
 | `Context.tell(subject, body, link=)` | Send, or raise when neither channel took it (Pub/Sub redelivers the event). |
-| `stale(inc, now)` | A one-off run's incident (its label begins with the host's `one_off`) with no failure for STALE_HOURS: nothing will ever run it again to say Fixed. A task the queue gave up on (on_task) is one too: its task is gone. |
-| `others_open(ctx, key)` | 'Also open: ...' for every other open incident, or the all-clear. A stale one-off run's incident is closed here instead (`stale`), said in the log, never listed. |
+| `stale_why(inc, now)` | Why an open incident is stale, the words kept as its `closed_why` where others_open closes it, or '' while it holds. First, as before 0.5.0: a one-off run's incident (its label begins with the host's `one_off`) or a task the queue gave up on (on_task) with no… |
+| `stale(inc, now)` | Whether an open incident is stale (stale_why): a one-off run's or a given-up task's with no failure for STALE_HOURS, or a job's with none for the host's job_stale_days. |
+| `others_open(ctx, key)` | 'Also open: ...' for every other open incident, or the all-clear. A stale one (stale_why) is closed here instead, its reason kept as closed_why and said in one INFO line, never listed. Each row is judged on its own: one the watcher cannot judge or close is li… |
 | `container(execution)` | (command, args) of an execution, from the audit entry's v1 response or a v2 Execution. |
 | `in_step_order(job, names)` | Step names in the job's own order (the catalog's): Logging hands the summary's steps back sorted by name. |
 | `summarize(entries)` | An execution's lines as {'steps': {step: code} or None, 'errors': [(step or '', text)]}. |

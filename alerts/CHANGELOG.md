@@ -1,5 +1,23 @@
 # chuang-alerts changelog
 
+## 0.5.0 (2026-11-28)
+
+- `engine`: a job's incident with no failure for a week is closed as stale where `others_open` already closes
+  one-off runs (SMADPickleBot #2588). An incident is keyed by its run's arguments and closed by a later pass of the
+  same arguments, so a run no later run repeats (an execution the Run Admin API could not read, "(unknown)"; a hand
+  run whose step list was split) stayed open for good and was listed as "Also open" on every later alert.
+  `stale_why(inc, now)` says why an incident is stale: the one-off and task rule first and unchanged ('stale: a
+  one-off run' after `STALE_HOURS`), then a kind `job` incident whose last_at (else first_at) is more than the new
+  setting `job_stale_days` old (`JOB_STALE_DAYS`, 7; 0 for never), 'stale: no failure in 7 days'. A job still failing
+  moves its last_at at every failure and keeps its incident. `stale()` is `bool(stale_why())`; stamps are read by
+  `parse_ts`. `others_open` keeps the reason as `closed_why`, says it in one INFO line, and judges each row on its
+  own, so one document it cannot judge is listed as it stands and never blanks the "Also open" line.
+- `catalog`: a variant key ending in `*` is matched by the arguments that start with its stem (SMADPickleBot #2601),
+  for a run whose arguments carry a date or a name (a court cancel's slot and court). `variant_entry(variants,
+  variant)`: the exact key first, then the longest `*` stem the arguments start with, a bare `*` the last resort;
+  `job_entry` reads through it, its dev-twin path first as before.
+- Suites: `tests/test-alerts-engine.py`, `tests/test-alerts-catalog.py`.
+
 ## 0.4.0 (2026-11-28)
 
 - `engine`: a job run made outside Cloud Run can describe itself on its own lines, and is judged from that

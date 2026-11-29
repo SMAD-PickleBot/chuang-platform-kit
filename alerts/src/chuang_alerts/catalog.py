@@ -12,7 +12,9 @@ An entry's keys:
     who       who is affected: users, money, a page, or nobody
     todo      what to do: the by-hand fix, or "nothing, it retries at ..." when that is true
     next      when it runs again on its own (a job's or a schedule's)
-    variants  (jobs) by the run's arguments, each overriding the keys above
+    variants  (jobs) by the run's arguments, each overriding the keys above; a key ending in `*` is matched by the
+              arguments that start with the words before it, for a run whose arguments carry a date or a name
+              (variant_entry: the exact key first, then the longest such stem, a bare `*` the last resort)
     steps     (jobs) by step name, each with its own broke / who / todo
     queue, log  (dead letters) the host's replay queue's name and its log's address
 
@@ -26,10 +28,24 @@ UNKNOWN = 'not in the catalog yet'
 KEYS = ('name', 'broke', 'who', 'todo', 'next', 'variants', 'steps', 'queue', 'log')
 
 
+def variant_entry(variants: dict, variant: str) -> dict:
+    """A run's variant keys from a job's `variants`: the exact key first; else the entry of the longest key ending in
+    `*` whose stem (the key before its `*`) the arguments start with, so a bare `*` is the last resort; else {}. A run
+    whose arguments carry a date or a name, as a court cancel's carry its slot and its court, is listed once by the
+    words it starts with (SMADPickleBot #2601), and the longest stem wins whatever the table's order. A stem never
+    matches an empty variant; only an exact '' key or a bare `*` does."""
+    table, variant = variants or {}, variant or ''
+    if variant in table:
+        return dict(table[variant])
+    stems = [k for k in table if isinstance(k, str) and k.endswith('*') and variant.startswith(k[:-1])]
+    return dict(table[max(stems, key=len)]) if stems else {}
+
+
 def job_entry(jobs: dict, job: str, variant: str = '', unknown: str = UNKNOWN, twin_suffix: str = '-dev') -> dict:
-    """A job's entry with its variant's keys over the job's own. A job named `<listed job><twin_suffix>` is that job's
-    dev twin, which only a deploy's smoke runs: its entry says a release failed on its dev rung and was rolled back.
-    A job not listed gets an entry that names it, `unknown` for who and what to do."""
+    """A job's entry with its variant's keys over the job's own (variant_entry: an exact key, else the longest `*`
+    stem the arguments start with). A job named `<listed job><twin_suffix>` is that job's dev twin, which only a
+    deploy's smoke runs: its entry says a release failed on its dev rung and was rolled back. A job not listed gets an
+    entry that names it, `unknown` for who and what to do."""
     if twin_suffix and job.endswith(twin_suffix) and job[:-len(twin_suffix)] in jobs:
         base = job[:-len(twin_suffix)]
         return {'name': f"{jobs[base]['name']}, its dev twin {job} during a deploy",
@@ -40,7 +56,7 @@ def job_entry(jobs: dict, job: str, variant: str = '', unknown: str = UNKNOWN, t
     entry = jobs.get(job) or {'name': f'the Cloud Run Job {job}', 'broke': f'{job} failed', 'who': unknown,
                               'todo': unknown, 'next': 'its next scheduled start'}
     out = {k: v for k, v in entry.items() if k != 'variants'}
-    out.update((entry.get('variants') or {}).get(variant, {}))
+    out.update(variant_entry(entry.get('variants'), variant))
     return out
 
 

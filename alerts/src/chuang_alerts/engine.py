@@ -16,7 +16,9 @@ keeps the subject and body it was told with, for an issue filer):
                   (the same arguments) from the Run Admin API. A later succeeded execution of that run sends "Fixed"; one
                   that ran only some of the failed steps (`--only`) says which are fixed. A deploy's smoke test (`--help`)
                   and a hand `python -c` are not alerts. Held lines whose end never comes are sent by the sweep after 15
-                  minutes (it asks the Run Admin API first, so a finished run reads whole).
+                  minutes (it asks the Run Admin API first, so a finished run reads whole). An incident with no failure
+                  for the host's `job_stale_days` (JOB_STALE_DAYS, 7) leaves "Also open", closed as stale: a run whose
+                  arguments no later run repeats never hears its Fixed, while a job still failing moves its last_at.
   Cloud Scheduler A failed attempt sends a message, then one per 30 minutes per schedule with the count of the rest; the
                   sweep closes it with "Fixed" from the attempt history once a later attempt passed. A schedule with
                   retries is held first, for its first backoff and two minutes: a retry that passes closes it with
@@ -61,6 +63,7 @@ FAILED_BUILD = ('FAILURE', 'TIMEOUT', 'INTERNAL_ERROR', 'EXPIRED')
 SCHEDULER_FINISHED = 'type.googleapis.com/google.cloud.scheduler.logging.AttemptFinished'
 SCHEDULER_AGENT = 'Google-Cloud-Scheduler'   # the user agent of every call a schedule makes (SMADPickleBot #1469)
 STALE_HOURS = 36
+JOB_STALE_DAYS = 7     # SMADPickleBot #2588: a job's incident with no failure this long is stale (job_stale_days)
 DEAD_LETTER_WINDOW = timedelta(minutes=10)   # a message moved this long before the incident's start is the incident's:
                                              # the policy sums 5 minutes, and Monitoring opens a few minutes after
 MAX_GIVEN_UP = 8                             # kinds of message listed in one alert; the rest counted
@@ -80,6 +83,7 @@ _DEFAULTS = {
     'subject_prefix': 'Alert',         # every subject begins '<prefix>: '
     'one_off': '',                     # a label prefix of one-off runs, which never run again to say Fixed
     'task_kind': 'task',               # the incident kind of a task the queue gave up on
+    'job_stale_days': JOB_STALE_DAYS,  # a job's incident with no failure for this many days is stale; 0 for never
     'dead_letter_kind': 'dead_letter',  # the incident kind of a dead-letter topic's alert
     'dead_letter_command': '',         # the host's list/replay/drop command, '{queue}' its queue ('' for none)
     'jobs': {},                        # the catalog's job table, read for a job's step order and step words
@@ -453,33 +457,62 @@ class Context:
         return told
 
 
-def stale(inc: dict, now) -> bool:
-    """A one-off run's incident (its label begins with the host's `one_off`) with no failure for STALE_HOURS:
-    nothing will ever run it again to say Fixed. A task the queue gave up on (on_task) is one too: its task is gone."""
-    one = _CFG['one_off']
-    if not ((one and str(inc.get('label') or '').startswith(one)) or inc.get('kind') == _CFG['task_kind']):
-        return False
+def stale_why(inc: dict, now) -> str:
+    """Why an open incident is stale, the words kept as its `closed_why` where others_open closes it, or '' while it
+    holds. First, as before 0.5.0: a one-off run's incident (its label begins with the host's `one_off`) or a task the
+    queue gave up on (on_task) with no failure for STALE_HOURS is 'stale: a one-off run', since nothing will ever run it
+    again to say Fixed. Then a job's incident with no failure for the host's `job_stale_days` (JOB_STALE_DAYS; 0 for
+    never) is 'stale: no failure in <days> days' (SMADPickleBot #2588): a run whose arguments no later run repeats (an
+    execution that could not be read, a hand run whose steps were split) never hears its Fixed, while a job still
+    failing moves its last_at at every failure. The stamp is last_at, else first_at, read by parse_ts (a zoneless one
+    is UTC); one that cannot be read is never stale."""
+    one, days = _CFG['one_off'], int(_CFG['job_stale_days'] or 0)
+    once = bool(one and str(inc.get('label') or '').startswith(one)) or inc.get('kind') == _CFG['task_kind']
+    job = days > 0 and inc.get('kind') == 'job'
+    if not (once or job):
+        return ''
     try:
-        last = datetime.fromisoformat(str(inc.get('last_at') or inc.get('first_at') or '').replace('Z', '+00:00'))
-    except ValueError:
-        return False
-    return now - last > timedelta(hours=STALE_HOURS)
+        last = parse_ts(inc.get('last_at') or inc.get('first_at'))
+    except (ValueError, TypeError):
+        return ''
+    if last is None:
+        return ''
+    if once and now - last > timedelta(hours=STALE_HOURS):
+        return 'stale: a one-off run'
+    if job and now - last > timedelta(days=days):
+        return f'stale: no failure in {days} days'
+    return ''
+
+
+def stale(inc: dict, now) -> bool:
+    """Whether an open incident is stale (stale_why): a one-off run's or a given-up task's with no failure for
+    STALE_HOURS, or a job's with none for the host's job_stale_days."""
+    return bool(stale_why(inc, now))
 
 
 def others_open(ctx: Context, key: str) -> str:
-    """'Also open: ...' for every other open incident, or the all-clear. A stale one-off run's incident is closed
-    here instead (`stale`), said in the log, never listed."""
+    """'Also open: ...' for every other open incident, or the all-clear. A stale one (stale_why) is closed here
+    instead, its reason kept as closed_why and said in one INFO line, never listed. Each row is judged on its own: one
+    the watcher cannot judge or close is listed as it stands, and never blanks the line for the rest."""
     incidents = _CFG['incidents']
     try:
         rows = [(k, d) for k, d in ctx.store.all(incidents) if d.get('open') and not d.get('held') and k != key]
-        for k, d in rows:
-            if stale(d, ctx.now):
-                ctx.store.set(incidents, k, dict(d, open=False, closed_at=iso(ctx.now), closed_why='stale: a one-off run'))
-                _log().info(f"alert mailer: closed {d.get('label', k)}: a one-off run with no failure in {STALE_HOURS} h")
-        names = sorted(d.get('label', k) for k, d in rows if not stale(d, ctx.now))
     except Exception as e:   # noqa: BLE001 - a courtesy line; never the reason a message fails
         _log().warning(f'alert mailer: open incidents not read ({type(e).__name__})')
         return ''
+    names = []
+    for k, d in rows:
+        label = str(d.get('label') or k)
+        try:
+            why = stale_why(d, ctx.now)
+            if why:
+                ctx.store.set(incidents, k, dict(d, open=False, closed_at=iso(ctx.now), closed_why=why))
+                _log().info(f'alert mailer: closed {label} as {why}')
+                continue
+        except Exception as e:   # noqa: BLE001 - one row not judged is listed as it stands
+            _log().warning(f'alert mailer: {label} not judged for staleness ({type(e).__name__})')
+        names.append(label)
+    names.sort()
     return f"Also open: {', '.join(names)}" if names else 'Still fine: no other alert is open'
 
 

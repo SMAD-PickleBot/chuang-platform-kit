@@ -3,7 +3,7 @@
 A project's alerting, project-agnostic. A distribution of its own in `alerts/` of chuang-platform-kit's repository,
 with its own tags (`alerts-v<version>`), pinned only where it runs:
 
-    chuang-alerts @ git+https://github.com/genechuang/chuang-platform-kit@alerts-v0.3.0#subdirectory=alerts
+    chuang-alerts @ git+https://github.com/genechuang/chuang-platform-kit@alerts-v0.5.0#subdirectory=alerts
 
 - `chuang_alerts.digest`: the hourly WARNING digest. A project's WARNING lines folded into kinds, kept in a
   collection, and a kind fired for a person when it is new, growing or repeating; the person's decision (promote,
@@ -14,10 +14,13 @@ with its own tags (`alerts-v<version>`), pinned only where it runs:
 - `chuang_alerts.catalog` (0.2.0): an alert catalog's entry shape (name, broke, who, todo, next, variants, steps) and
   its lookups over the host's own tables: a job with its variant (a dev twin read as a rolled-back release), a
   schedule by id or prefix, a task action, a service with its error-line rules first, a dead letter, a build by tag.
+  A variant key ending in `*` (0.5.0) is matched by the arguments that start with its stem, the longest stem first.
   An unlisted system gets an entry that names it, with the host's words for what is unknown.
 
 - `chuang_alerts.engine` (0.3.0): an alert watcher's engine: incident state, the fold and debounce, the Fixed and
   "quiet, not fixed" notes, the sweep and the dead-letter read, configured once by the host (`configure`, the
-  watcher's own service name required so it never tells its own lines).
+  watcher's own service name required so it never tells its own lines). Since 0.5.0 a job's incident with no failure
+  for `job_stale_days` (7) is closed as stale, its reason kept as `closed_why`, so a run no later run repeats leaves
+  "Also open" within a week.
 
 Nothing here names a project, a subscription or a person: those are the host's arguments.
