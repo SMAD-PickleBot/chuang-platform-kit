@@ -8,7 +8,9 @@ first failure (`marker`), so the issue list tells which openings have an issue; 
 taken through the host's `claim(id)` or `claim_opening` on its store) makes the file once-only whatever GitHub's
 search lags. An open marked issue is closed once its incident has closed, opened again since, or is gone (`plan`),
 except an issue of a kind that waits for a person (`person_closes`), and except an issue its triage made a bug ticket
-(the bug label): that one is told once that its alert cleared (`plan_cleared`) and stays open for its fix.
+(the bug label): that one is told once that its alert cleared (`plan_cleared`) and stays open for its fix. An
+incident the watcher closed as stale (its closed_why, `stale_close`) is never said Fixed: its issue closes as not
+planned (`close_reason`), in the stale close's own words (0.72.0).
 
     configure(repo='owner/name', title_prefix='Alert: ', marker_tag='alert', collections={'claims': ..., 'triage': ...})
     lines = act(key, incident, GitHub(token), claim)
@@ -169,16 +171,37 @@ def _waits_for_person(inc) -> bool:
     return inc is not None and inc.get('kind') in (_SET['person_closes'] or {})
 
 
+STALE_WORDS = 'closed as stale'   # how a stale close's why opens (cleared_why); close_reason reads it
+
+
+def stale_close(inc) -> bool:
+    """Whether the watcher closed an incident as stale (its closed_why opens 'stale', chuang-alerts 0.5.0's
+    stale_why): nothing fixed it, it only went quiet (SMADPickleBot #2588)."""
+    return bool(inc) and not inc.get('open') and str(inc.get('closed_why') or '').startswith('stale')
+
+
 def cleared_why(inc, first: str) -> str:
-    """Why an open issue's alert is over, or '' while it still holds: the incident gone, Fixed, or failed again since."""
+    """Why an open issue's alert is over, or '' while it still holds: the incident gone, Fixed, closed as stale, or
+    failed again since. A stale close (stale_close) is never said Fixed: its own reason, `closed as stale (no failure
+    in 7 days): the alert watcher never saw it fixed` (0.72.0)."""
     if inc is None:
         return 'the alert watcher no longer holds this incident'
+    if stale_close(inc):
+        reason = str(inc.get('closed_why')).split(':', 1)[-1].strip() or 'no failure for a while'
+        return f'{STALE_WORDS} ({reason}): the alert watcher never saw it fixed'
     if not inc.get('open'):
         return (f"the alert watcher said Fixed at {pt(inc.get('closed_at'))}" if inc.get('closed_at')
                 else 'the alert watcher closed it')
     if str(inc.get('first_at')) != first:
         return f"it was fixed and failed again at {pt(inc.get('first_at'))}, filed as a new issue"
     return ''
+
+
+def close_reason(why: str) -> str:
+    """GitHub's state_reason for an alert issue closed for `why` (cleared_why): 'not_planned' for a stale close, which
+    nothing fixed, so a board archives its card instead of shipping it (SMADPickleBot #2588); 'completed' for every
+    other close."""
+    return 'not_planned' if str(why or '').startswith(STALE_WORDS) else 'completed'
 
 
 def plan(incidents: dict, gh_issues: list):
@@ -300,11 +323,13 @@ class GitHub:
         """A new issue; its number (0 when GitHub answered none)."""
         return self._call('POST', f'/repos/{self.repo}/issues', {'title': title, 'body': body}).get('number') or 0
 
-    def close(self, number: int, why: str = '', comment: str = '') -> None:
-        """The issue closed with a comment: `comment` as given, else `<close_word> <why>.`."""
+    def close(self, number: int, why: str = '', comment: str = '', reason: str = '') -> None:
+        """The issue closed with a comment: `comment` as given, else `<close_word> <why>.`; its state_reason `reason`,
+        else close_reason(why): a stale close as not planned (0.72.0), every other as completed."""
         self._call('POST', f'/repos/{self.repo}/issues/{number}/comments',
                    {'body': _signature.sign(comment or f"{_SET['close_word']} {why}.")})
-        self._call('PATCH', f'/repos/{self.repo}/issues/{number}', {'state': 'closed', 'state_reason': 'completed'})
+        self._call('PATCH', f'/repos/{self.repo}/issues/{number}',
+                   {'state': 'closed', 'state_reason': reason or close_reason(why)})
 
     def comment(self, number: int, text: str) -> None:
         """One comment on the issue (the note that its alert cleared while the ticket stays open), signed

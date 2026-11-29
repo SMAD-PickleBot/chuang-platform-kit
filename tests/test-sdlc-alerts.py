@@ -92,6 +92,44 @@ check("an alert closer's close, by its mark or an alert title", (A.closed_by_clo
       (True, True, True, False))
 check('the client takes the repository from configure', A.GitHub('tok').repo, 'acme/app')
 
+# 0.72.0 (SMADPickleBot #2588): an incident the watcher closed as stale (closed_why 'stale: ...') was never fixed: its
+# issue closes as not planned, in the stale close's own words, never "said Fixed".
+stale = dict(INC, open=False, closed_at='2026-10-30T09:29:15+00:00', closed_why='stale: no failure in 7 days')
+gh = FakeGH([issue(7)])
+A.act(KEY, stale, gh, claim)
+why = gh.closed[0][1] if gh.closed else ''
+check('the positive case: a stale close is closed as not planned, never said Fixed',
+      (why, A.close_reason(why), 'said Fixed' in why, A.stale_close(stale)),
+      ('closed as stale (no failure in 7 days): the alert watcher never saw it fixed', 'not_planned', False, True))
+check("  a one-off run's stale close in its own words; a Fixed close, an open one and none are completed as before",
+      (A.cleared_why(dict(stale, closed_why='stale: a one-off run'), INC['first_at']),
+       A.close_reason(A.cleared_why(fixed, INC['first_at'])), A.stale_close(fixed), A.stale_close(INC), A.stale_close(None)),
+      ('closed as stale (a one-off run): the alert watcher never saw it fixed', 'completed', False, False, False))
+gh = FakeGH([issue(8, labels=['bug'])])
+A.act(KEY, stale, gh, claim)
+check('  a triaged bug ticket is told the stale close in its words and stays open',
+      (gh.closed, 'closed as stale (no failure in 7 days)' in (gh.comments or [('', '')])[0][1]), ([], True))
+
+
+class Recorded(A.GitHub):
+    """GitHub's close over a recorder: every call kept, nothing sent."""
+
+    def __init__(self):
+        super().__init__('tok')
+        self.calls = []
+
+    def _call(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        return {}
+
+
+rec = Recorded()
+rec.close(7, A.cleared_why(stale, INC['first_at']))
+rec.close(8, A.cleared_why(fixed, INC['first_at']))
+rec.close(9, comment='Closed by hand.', reason='not_planned')
+check("  GitHub's close: a stale one as not planned, a Fixed one as completed, a reason given wins",
+      [c[2]['state_reason'] for c in rec.calls if c[0] == 'PATCH'], ['not_planned', 'completed', 'not_planned'])
+
 
 # 0.28.0 (SMADPickleBot #1586): `issues` finds an alert issue by its body marker's tag as well as its title, so one
 # retitled to its fix is still found and never filed a second time.

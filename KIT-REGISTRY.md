@@ -905,7 +905,9 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `pt(stamp)` | An incident's ISO instant as `Fri 10/23/26 1:30 AM PT` in the kit's zone; the text itself when it cannot be read. |
 | `issue_title(key, inc)` | The watcher's own subject (its `subject_head` dropped) after the title prefix; a plain one for an incident told before subjects were kept; cut to `max_title`. |
 | `issue_body(key, inc)` | The watcher's message as it was told, then the incident's facts and the marker; every line redacted. |
-| `cleared_why(inc, first)` | Why an open issue's alert is over, or '' while it still holds: the incident gone, Fixed, or failed again since. |
+| `stale_close(inc)` | Whether the watcher closed an incident as stale (its closed_why opens 'stale', chuang-alerts 0.5.0's stale_why): nothing fixed it, it only went quiet (SMADPickleBot #2588). |
+| `cleared_why(inc, first)` | Why an open issue's alert is over, or '' while it still holds: the incident gone, Fixed, closed as stale, or failed again since. A stale close (stale_close) is never said Fixed: its own reason, `closed as stale (no failure in 7 days): the alert watcher never… |
+| `close_reason(why)` | GitHub's state_reason for an alert issue closed for `why` (cleared_why): 'not_planned' for a stale close, which nothing fixed, so a board archives its card instead of shipping it (SMADPickleBot #2588); 'completed' for every other close. |
 | `plan(incidents, gh_issues)` | (to_file, to_close). to_file: (key, incident) for each one to file that no GitHub issue, open or closed, carries the marker of. to_close: (gh_issue, why) for each OPEN marked issue whose incident has closed, opened again since, or is gone; never one of a kind… |
 | `plan_cleared(incidents, gh_issues)` | (gh_issue, note) for each OPEN marked issue that is a bug ticket (`triaged`) whose alert is over and that has not been told yet (no cleared label): the note says the alert cleared and the ticket stays open for its fix. A kind that waits for a person waits as… |
 | `for_key(key, gh_issues)` | The issues one incident's plan may touch: those marked with its key (the rest are other incidents'). |
@@ -915,7 +917,7 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `class GitHub` | The issue reads and writes `act` needs, and a host's alert sweeps', through chuang_platform_kit.github's throttled client with one token (the issue search draws on GitHub's search quota; the kit refuses a call locally once the quota is under its floor). `repo… |
 | `GitHub.issues(pages=)` | Every issue, open or closed, whose title starts with the prefix, or whose body carries the marker's tag, each once, newest first: 100 a page, at most `pages` pages of each search. The body search is what finds an alert issue retitled to its fix (0.28.0, SMADP… |
 | `GitHub.file(title, body)` | A new issue; its number (0 when GitHub answered none). |
-| `GitHub.close(number, why=, comment=)` | The issue closed with a comment: `comment` as given, else `<close_word> <why>.`. |
+| `GitHub.close(number, why=, comment=, reason=)` | The issue closed with a comment: `comment` as given, else `<close_word> <why>.`; its state_reason `reason`, else close_reason(why): a stale close as not planned (0.72.0), every other as completed. |
 | `GitHub.comment(number, text)` | One comment on the issue (the note that its alert cleared while the ticket stays open), signed (chuang_sdlc.signature: the closer's mark stays its first words). |
 | `GitHub.label(number, name)` | One label added to the issue (the cleared label, so the note is written once). |
 | `act(key, inc, gh, claim)` | One incident's issue made right at once: filed (once, through `claim(id) -> bool`) while it is open and told, its open issue closed once it is Fixed or opened again, a triaged one told once that its alert cleared. Lines said. |

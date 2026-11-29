@@ -320,12 +320,23 @@ def dock_landed(data: dict, token: str, mover=None) -> str:
     return (('WARNING: ' if bad else '') + f'{_h()}: dock: {sha} landed: ' + '; '.join(lines))
 
 
+def _alert_closer():
+    """Whether an alert closer closed a card, (title, newest comment) -> bool: configure's `closer`, else
+    chuang_sdlc.alerts.closed_by_closer."""
+    closer = _SET['closer']
+    if closer is None:
+        from . import alerts
+        closer = alerts.closed_by_closer
+    return closer
+
+
 def ticket_closed(data: dict, store, token: str, now=None, read=None, ship=None, mail=None, also=None) -> str:
     """A closed ticket ends in the ship or the failed column: the event {number, state_reason, by}, and this reads that
     one card (`read`, else moves.closed_card). Off the board, or in a finished column already: nothing. Closed as not
     planned or a duplicate (moves.is_unplanned): archived off the board (moves.to_unplanned), from any column but the
     ship one, the failed column included (0.20.0; the failed column with no Light until then), the edit marked first in the host's
-    moves.BOARD_MOVES record, its owner told in one line once. Closed by an alert closer (configure's `closer`, else
+    moves.BOARD_MOVES record, its owner told in one line once, unless an alert closer closed it (0.72.0: a stale alert
+    the watcher closed as not planned, which nobody acted on, is archived with no letter). Closed by an alert closer (configure's `closer`, else
     chuang_sdlc.alerts.closed_by_closer): the ship column (`ship`, else moves.to_shipped), marked first. Any other
     close: one letter (moves.closed_letter) asking its owner, once per close (moves.closed_key). `also(n, card,
     reason)` is the host's own word on the close (its alert tracker's), added to the lines it names. GitHub's refusal
@@ -364,17 +375,17 @@ def ticket_closed(data: dict, store, token: str, now=None, read=None, ship=None,
             store.delete(claims(), key)
             store.delete(M.BOARD_MOVES, str(n))   # a mark left behind would read a later hand drag as the pipeline's
             return f'WARNING: {_h()}: closed #{n} ({reason}) was not archived ({str(e)[:160]}); the scrum master\'s sweep catches it'
+        if _alert_closer()(card.get('title'), card.get('comment')):
+            # 0.72.0 (SMADPickleBot #2588): an alert the watcher closed as stale was never acted on by anyone, so its
+            # card is archived with no letter; the closer's own words on the issue say why
+            return f'{_h()}: closed #{n} ({reason}) by an alert closer: archived off the board from {col}; its owner not told' + extra
         to, text, subject = M.unplanned_line(card, reason)
         try:
             mail(to, text, M.SCRUM_SENDER, subject=subject)
         except Exception as e:   # noqa: BLE001 - the card is placed; the word to the owner is best effort
             return f'{_h()}: closed #{n} ({reason}): archived off the board from {col}; {to} not told ({str(e)[:120]})'
         return f'{_h()}: closed #{n} ({reason}): archived off the board from {col}; {to} told' + extra
-    closer = _SET['closer']
-    if closer is None:
-        from . import alerts
-        closer = alerts.closed_by_closer
-    if closer(card.get('title'), card.get('comment')):
+    if _alert_closer()(card.get('title'), card.get('comment')):
         try:
             store.set(M.BOARD_MOVES, str(n), {'at_epoch': int(now.timestamp())})
             (ship or M.to_shipped)(card['item'], token)

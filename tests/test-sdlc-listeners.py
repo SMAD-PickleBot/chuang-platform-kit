@@ -107,7 +107,8 @@ cards = {20: {'number': 20, 'title': 'Alert: x down', 'comment': '', 'column': '
          21: {'number': 21, 'title': 'work', 'comment': '', 'column': 'Ready', 'item': 'IT_21', 'closed_at': 'B', 'owner': 'Bo'},
          22: {'number': 22, 'title': 'work', 'column': 'Backlog', 'item': 'IT_22', 'closed_at': 'C', 'reason': 'not_planned'},
          23: {'number': 23, 'title': 'work', 'column': 'Shipped', 'item': 'IT_23'},
-         26: {'number': 26, 'title': 'wrecked', 'column': 'Wrecked', 'item': 'IT_26', 'closed_at': 'D'}}
+         26: {'number': 26, 'title': 'wrecked', 'column': 'Wrecked', 'item': 'IT_26', 'closed_at': 'D'},
+         27: {'number': 27, 'title': 'Alert: y quiet a week', 'comment': '', 'column': 'Backlog', 'item': 'IT_27', 'closed_at': 'E'}}
 moves, store, sent = Moves(cards=cards), Records(), []
 wire(moves, closer=lambda title, comment: title.startswith('Alert: '))
 closed = lambda n, reason='completed': L.ticket_closed({'number': n, 'state_reason': reason}, store, 'tok', NOW, mail=mail)  # noqa: E731
@@ -124,6 +125,11 @@ check('  a card in the failed column dropped as not planned is archived too; clo
       (closed(26), closed(26, 'not_planned'), moves.writes[-1]),
       ('events: closed #26 is in Wrecked already; nothing to do',
        'events: closed #26 (not_planned): archived off the board from Wrecked; Captain told', ('unplanned', 'IT_26')))
+letters = len(sent)
+check("  0.72.0 (#2588): an alert closer's stale close as not planned is archived with no letter to its owner",
+      (closed(27, 'not_planned'), moves.writes[-1], len(sent) - letters),
+      ('events: closed #27 (not_planned) by an alert closer: archived off the board from Backlog; its owner not told',
+       ('unplanned', 'IT_27'), 0))
 check('  a finished card, a card off the board and no number say so',
       (closed(23), closed(24), L.ticket_closed({}, store, 'tok', NOW, mail=mail)),
       ('events: closed #23 is in Shipped already; nothing to do', 'events: closed #24 is not on the board; nothing to do',

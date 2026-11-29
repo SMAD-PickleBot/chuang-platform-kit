@@ -3,6 +3,21 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.72.0 - 2026-11-28 PT
+
+- An alert issue whose incident the watcher closed as stale is closed as not planned, never "said Fixed"
+  (SMADPickleBot #2588). chuang-alerts 0.5.0 closes a job's incident with no failure for a week, keeping why in its
+  `closed_why` ('stale: no failure in 7 days'; a one-off run's 'stale: a one-off run' as before), and every closed
+  incident reached the issue closer as Fixed: "the alert watcher said Fixed at ...", closed as completed, so a board
+  shipped its card. `alerts.stale_close(inc)` reads `closed_why`; `cleared_why` says `closed as stale (<its reason>):
+  the alert watcher never saw it fixed`; `close_reason(why)` answers 'not_planned' for it and 'completed' for every
+  other close; `GitHub.close` takes `reason=` and, given none, closes by `close_reason(why)`. A not-planned close is
+  archived off the board by the closed-ticket listener (0.20.0). Every other close is as before. Suite:
+  `tests/test-sdlc-alerts.py`.
+- `listeners.ticket_closed`: a card an alert closer closed as not planned (a stale alert, which nobody acted on) is
+  archived with no letter to its owner, where any other not-planned close still tells its owner once; the closer test
+  is one helper, `_alert_closer`, for both branches. Suite: `tests/test-sdlc-listeners.py`.
+
 ## 0.71.1 - 2026-11-28 PT
 
 - The rest of SMADPickleBot #2633, from three reviewers of 0.71.0:
