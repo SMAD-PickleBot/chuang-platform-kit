@@ -157,7 +157,15 @@ def main():
     started = N.post(wf, t0)
     os.utime(os.path.join(journal_dir, 'journal.jsonl'), (t0 + 60, t0 + 60))
     held1 = N.stop({'session_id': 'w1'}, t0 + 60)
+    # 1.43.1 (Black Widow's check): a Stop with nothing armed holds again; inside a held Stop it lets go
     held1_again = N.stop({'session_id': 'w1'}, t0 + 70)
+    inside = N.stop({'session_id': 'w1', 'stop_hook_active': True}, t0 + 71)
+    wake = os.path.join(tasks, 'bs1.output')
+    open(wake, 'w', encoding='utf-8').close()
+    N.post({'session_id': 'w1', 'tool_name': 'Bash', 'tool_input': {'command': 'sleep 540', 'run_in_background': True},
+            'tool_response': {'stdout': f'Command running in background with ID: bs1. Output is being written to: {wake}. '}},
+           t0 + 75)
+    armed = N.stop({'session_id': 'w1'}, t0 + 80)
     early = N.post(other_w := {'session_id': 'w1', 'tool_name': 'Read', 'tool_input': {}, 'tool_response': 'x'}, t0 + 120)
     os.utime(os.path.join(journal_dir, 'journal.jsonl'), (t0 + 600, t0 + 600))
     past = N.post(other_w, t0 + 601)
@@ -165,12 +173,15 @@ def main():
     past_later = N.post(other_w, t0 + 902)
     held2 = N.stop({'session_id': 'w1'}, t0 + 903)
     held2_again = N.stop({'session_id': 'w1'}, t0 + 904)
-    check('the positive case (kit #197): a running workflow holds the Stop once with the wake-up to arm, says nothing '
-          'on tool results before its bound, past it every 5 minutes, and holds the Stop once more',
-          (started, 'workflow wq1 (Scope two App cuts) is still running (1 min): arm a wake-up' in held1, held1_again,
+    check('the positive case (kit #197): a running workflow holds every Stop until a wake-up is armed (never inside a '
+          'held Stop), says nothing on tool results before its bound, past it every 5 minutes, and holds the Stop once '
+          'more there; the armed sleep is never "printed nothing"',
+          (started, 'workflow wq1 (Scope two App cuts) is still running (1 min): arm a wake-up' in held1,
+           'nothing is armed to wake you yet' in held1_again, inside, armed,
            early, 'has run 10 min, past its 10-minute bound: stop it (TaskStop wq1)' in past, past_soon,
-           'has run 15 min' in past_later, 'past its 10-minute bound' in held2, held2_again),
-          ('', True, '', '', True, '', True, True, ''))
+           'has run 15 min' in past_later, 'printed nothing' in past + past_later, 'past its 10-minute bound' in held2,
+           held2_again),
+          ('', True, True, '', '', '', True, '', True, False, True, ''))
     with open(os.path.join(tasks, 'wq1.output'), 'w', encoding='utf-8') as f:
         f.write('{"summary": "done"}')
     done_wf = (N.post(other_w, t0 + 1000), N.stop({'session_id': 'w1'}, t0 + 1001),

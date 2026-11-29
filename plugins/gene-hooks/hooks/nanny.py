@@ -26,8 +26,11 @@ A Workflow the session starts is watched too (1.43.0, chuang-platform-kit-ticket
 a session ended its turn at 8:51 PM PT with a workflow it called 10-minute bounded still running, nothing woke it, and it
 sat idle until his "what's going on here" 45 minutes later): its start is recorded from the Workflow tool's result (its
 task id), and it runs until its task file, written whole when the run ends, appears in the session's tasks folder; a run
-whose journal has not moved for GONE_S is taken as gone. A Stop while one runs holds the turn once per run: arm a
-wake-up at the run's bound (a background `sleep` re-invokes the session when it exits) or stay in the turn. Past
+whose journal has not moved for GONE_S is taken as gone. A Stop while one runs holds the turn: arm a wake-up at the
+run's bound (a background `sleep` re-invokes the session when it exits) or stay in the turn; since 1.43.1 (Black
+Widow's check of 1.43.0, where a session could answer "armed" and end) every Stop holds again until a background run
+started after the workflow is going, the armed wake-up, and a `sleep` is quiet by design, never "printed nothing";
+inside a held Stop it lets go, so a session is never trapped. Past
 BOUND_S (10 minutes, claude-shared's bound for a delegated build with its review) every tool result says so, at most
 once every BOUND_EVERY_S, and the next Stop holds once more: stop it (TaskStop) and finish by hand from its journal, or
 say why it runs on.
@@ -46,7 +49,9 @@ STARTED = re.compile(r'running in background with ID: (\S+?)\.? Output is being 
 EXITED = '[exited with code'
 # Quiet by design (1.22.2, SMADPickleBot #1277): a mail pull, and a run whose output reaches the task file only at its end,
 # piped through tail or redirected to a file (11/9/26: a dock-push `| tail -5` and an app build `> build.log` flagged)
-QUIET_OK = re.compile(os.environ.get('NANNY_QUIET') or r'\bwait\s+--for\b|\|\s*tail\b|(?<![<>&\d])>\s*[^\s&|>]')
+# and since 1.43.1 a wake-up (`sleep N`), which prints nothing by design
+QUIET_OK = re.compile(os.environ.get('NANNY_QUIET') or
+                      r'\bwait\s+--for\b|\|\s*tail\b|(?<![<>&\d])>\s*[^\s&|>]|(?:^|[;&|(]\s*)sleep\s+\d')
 # A Workflow (1.43.0, kit #197)
 WF_STARTED = re.compile(r'Workflow launched in background\. Task ID: (\S+)')
 WF_DIR = re.compile(r'Transcript dir: (\S[^\r\n]*)')
@@ -273,12 +278,16 @@ def stop(event: dict, now: float) -> str:
             del state['runs'][task]
             continue
         if run.get('kind') == 'workflow':
-            # once while it runs, and once more once it has passed its bound (kit #197)
-            mark = 'held_bound' if kind == 'past_bound' else 'held'
-            if not run.get(mark):
-                run[mark] = True
-                run['held'] = True
+            # kit #197: every Stop while it runs with nothing armed to wake the session (1.43.1, Black Widow's check of
+            # 1.43.0: a hold the session answers "armed" without arming anything let it end), and once more past its
+            # bound, armed or not. Armed is a background run started after the workflow that is still going.
+            armed = any(r.get('kind') != 'workflow' and float(r.get('started') or 0) >= float(run.get('started') or 0)
+                        and look(r, now)[0] for t, r in (state.get('runs') or {}).items() if t != task)
+            if kind == 'past_bound' and not run.get('held_bound'):
+                run['held_bound'] = True
                 held.append(line_for(task, run, kind, last, age))
+            elif not armed:
+                held.append(line_for(task, run, 'running', last, age) + ' (nothing is armed to wake you yet)')
             continue
         kind = kind or (run.get('told') or [''])[-1]
         if run.get('flagged') and not run.get('held') and kind:
