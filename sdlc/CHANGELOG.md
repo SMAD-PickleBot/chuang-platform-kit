@@ -3,6 +3,26 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.71.1 - 2026-11-28 PT
+
+- The rest of SMADPickleBot #2633, from three reviewers of 0.71.0:
+  - `sweep` posts a change line (`**Scrum master**: ...`) only from the run that made the change. The lead's answer on
+    a wait and the unblock set one on every pass until the owner wrote a new line, and each later sweep posted it
+    again: the last every-30-minutes repeat.
+  - `plan`: an owner's `scheduled` wait is ended only by a ticket its words name closing after the line, never by its
+    ETA passing (which asks whether the wait is over, as a wait naming nothing does) and never while a ticket it is
+    linked to, named or not, is still open. 0.71.0 would have unblocked #2417 at its ETA "because #2338 is closed".
+  - `plan`: a ticket a wait names that the sweep could not read keeps the light the card shows, so one refused read
+    never flips a card between the two lights and back.
+  - The lead's answer on a wait offers the owner `Scrum: scheduled | <what> | eta <when>` beside building and next,
+    since the lead's words may not end the wait.
+  - The status comment: taken for the sweep's own only when it holds nothing but its stamp, Found and Did lines and a
+    host's signature (a person's pasted copy is never overwritten); its stamp says `since` when the finding stands;
+    a repeated ask says since when in the kit's zone, never a bare UTC stamp.
+  - `GitHub.card` keeps a ticket it read for the rest of the sweep, so a named ticket is read once, for its state and
+    then its node id.
+  - No signature changed.
+
 ## 0.71.0 - 2026-11-28 PT
 
 - The scrum master keeps one status comment on a card, and shows a wait for a dated event as scheduled

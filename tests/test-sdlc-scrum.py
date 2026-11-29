@@ -412,6 +412,8 @@ check("0.69.0, the positive case: the lead's `Scrum: yes` after a wait ends it: 
       (yes['text'], sorted(a for a in p['actions'] if a[0] in ('light', 'unlabel')), p['state'],
        '“yes”' in p['question'] and 'the next ship' in p['question']),
       ('yes', [('light', 'shipyard'), ('unlabel', 'blocked')], 'Lee answered: “yes”', True))
+check("  0.71.1: the owner is offered the wait's own line again, since the lead's words may not end it",
+      '`Scrum: scheduled | the next ship | eta <when>` if it still waits' in p['question'], True)
 check("  the same on a `blocked by` wait, and the lead's reply from before the wait line is no answer to it",
       ([a for a in splan(card(light='stop', labels=('blocked',)), {'kind': 'blocked by', 'ref': 9, 'at': wait['at']},
                          wait_answer=yes)['actions'] if a[0] == 'light'],
@@ -482,10 +484,25 @@ p = splan(card(light='stop'), b1690, blockers=[(1829, 'CLOSED')], blockers_close
 check('  the same wait written `blocked on` is ended by its link closing after it, as 0.46.0 had it',
       p['state'], 'every ticket its wait names or links is closed')
 named_after = S.scrum_line([say('Scrum: scheduled | the release that closes #3001 | eta 11/11/26', 60)], LOGIN)
+p = splan(card(light='clock'), named_after, blockers=[(3001, 'CLOSED')], blockers_closed=after, blockers_closed_at={3001: after})
+check('  a ticket the scheduled wait names closing after it ends the wait',
+      (p['state'], 'Unblocked' in p['change']), ('every ticket its wait names or links is closed', True))
 p = splan(card(light='clock'), named_after, blockers=[(3001, 'CLOSED'), (1829, 'OPEN')], blockers_closed=after,
           blockers_closed_at={3001: after, 1829: ''})
-check('  a ticket the scheduled wait names closing after it ends the wait, whatever old link is still open',
-      (p['state'], 'Unblocked' in p['change'], '#1829' in p['change']), ('every ticket its wait names or links is closed', True, False))
+check('  0.71.1: but never while a ticket it is linked to, named or not, is still open: it stays scheduled',
+      (p['state'].startswith('scheduled for'), p['change']), (True, ''))
+w2417_past = S.scrum_line([say("Scrum: scheduled | three whole days of the bill, after #2338's 12 jobs | eta 10/28/26 9 AM", 60)], LOGIN)
+p = splan(card(light='clock'), w2417_past, blockers=[(2338, 'CLOSED')], blockers_closed=before, blockers_closed_at={2338: before})
+check("  0.71.1 (#2417's line past its ETA): a scheduled wait whose named ticket closed before it is asked whether the wait "
+      'is over, never unblocked "because #2338 is closed"',
+      (p['state'].startswith('scheduled for'), p['change'], 'is the wait over?' in p['question'],
+       [a for a in p['actions'] if a[0] in ('light', 'unlabel')]),
+      (True, '', True, []))
+p = splan(card(light='clock'), wctx, named_states={2100: 'UNKNOWN'})
+q = splan(card(light='stop', labels=('blocked',)), wctx, named_states={2100: 'UNKNOWN'})
+check('  0.71.1: a named ticket the sweep could not read keeps the light the card shows, scheduled or blocked, and its label',
+      ([a for a in p['actions'] if a[0] in ('light', 'label', 'unlabel')], [a for a in q['actions'] if a[0] in ('light', 'label', 'unlabel')]),
+      ([], []))
 check("  the sweep reads another repository's ticket there: the reference parsed with its repository",
       [(m.group(1), m.group(2)) for m in S.REF_RE.finditer(kit['ask'])], [('acme/kit', '174'), ('acme/kit', '175')])
 check('  a scheduled card is no card its owner is told to start',
@@ -621,6 +638,23 @@ quiet = one([building, settled])
 S.sweep(CFG, S.GitHub(CFG, run=quiet), kept, now=NOW + timedelta(minutes=30))
 check('  and a sweep finding the same again writes nothing at all: no edit and no new comment',
       [w for w in quiet.writes if w[0] in ('comment', 'edit')], [])
+check('  0.71.1: its stamp says since when the finding stands', second[0][2].startswith(S.MARKER + ' · since ') if second else None, True)
+pasted = dict(by_lead, body=by_lead['body'] + '\n\nThis is wrong: it waits on a date, so it is Scheduled.')
+check("  0.71.1: a copy pasted by the lead's login with words of its own is never taken for the sweep's and overwritten",
+      S._sweep_status(pasted, LOGIN), False)
+# 0.71.1 (#2633's review): a change line is posted by the run that made the change alone. The lead's answer on a wait and
+# the unblock set one on every pass until the owner writes a new line, and each later sweep posted it again.
+answered = [say('Scrum: scheduled | the next ship | eta 11/11/26 6 PM', 30), say('scrum: yes', 2, login=LOGIN)]
+lit = Board({'status:"Building"': [dict(card(630, light='clock', labels=('blocked',)), status='Building')], 'is:closed': [],
+             'is:draft': []}, issues={630: issue(630, answered)})
+S.sweep(CFG, S.GitHub(CFG, run=lit), Records(), now=NOW)
+after_it = Board({'status:"Building"': [dict(card(630), status='Building')], 'is:closed': [], 'is:draft': []},
+                 issues={630: issue(630, answered)})
+S.sweep(CFG, S.GitHub(CFG, run=after_it), Records(), now=NOW + timedelta(minutes=30))
+changes = lambda b: [w for w in b.writes if w[0] == 'comment' and w[2].startswith(S.MARKER + ':')]  # noqa: E731
+check('0.71.1, the positive case: the change line is posted by the sweep that took the light and label off, and the next '
+      'sweep, finding them off, posts none',
+      (len(changes(lit)), len(changes(after_it))), (1, 0))
 check("  the comment's own test: the marker and an app or the lead as its author; a person's quote of it is not the sweep's",
       (S._sweep_status(by_app, LOGIN), S._sweep_status(by_lead, LOGIN),
        S._sweep_status(dict(by_app, author={'login': 'someone', '__typename': 'User'}), LOGIN),
@@ -647,6 +681,8 @@ check('the positive case: an unstarted card is asked at once, not at 29 minutes,
 check('the repeated questions say how many times and how long',
       ('Asked 2 times now; first asked 30 minutes ago.' in texts[2], 'Asked 3 times now; first asked 61 minutes ago.' in texts[3],
        'Asked' in texts[0], any('asked Ann again (3 times since' in ln for ln in third)), (True, True, False, True))
+check('  0.71.1: the repeated ask says since when in PT, never a bare UTC stamp',
+      any('times since 10/29/26 12:40 PM PT)' in ln for ln in third), True)
 check('  0.40.0: the idle word leads each letter, alone at the sweep with no new question, its sweeps counted',
       (letters[0], letters[1], 'Start #610 t610 now' in texts[1], 'question on each' in texts[1],
        'Told 2 sweeps running' in texts[1], 'Told 4 sweeps running' in texts[3]),

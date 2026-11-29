@@ -446,8 +446,11 @@ def plan(card: dict, facts: dict, state: dict, now: datetime, cfg: dict) -> dict
             out['actions'].append(('light', 'shipyard'))
         out['state'] = f'{who_leads} answered: “{text}”'
         out['change'] = f'{who_leads} answered on its wait (“{text}”), so it waits no more; handed back to its owner.'
+        # 0.71.1 (#2633): the lead's words may not end the wait at all (Gene's "this ticket light should change to scheduled"
+        # on #2417), so the owner is offered the wait's own line again beside building and next
         out['question'] = (f'{who_leads} answered #{n}\'s wait ({what}): “{text}”. Act on it, then say where it stands: '
-                           '`Scrum: building | eta <when>` or `Scrum: next | after #N`.')
+                           '`Scrum: building | eta <when>`, `Scrum: next | after #N`, or '
+                           f'`Scrum: scheduled | {what} | eta <when>` if it still waits.')
         return out
     if line.get('kind') == 'blocked on':
         # 0.22.0: a wait outside the board (an email, a daily cycle, Apple's review), its ETA when the wait should end;
@@ -485,6 +488,12 @@ def plan(card: dict, facts: dict, state: dict, now: datetime, cfg: dict) -> dict
                       or (r not in linked_now and named_states.get(r, 'OPEN') != 'CLOSED')]
         on_tickets = bool(named_open or open_blockers or foreign_open)
         sched = bool(scheduled) and (explicit or not on_tickets)
+        # 0.71.1 (#2633's review): a ticket the wait names that the sweep could not read this time keeps the light the
+        # card already shows, so one refused read never flips a card between the two lights and back
+        unread = ([r for r in named if r not in linked_now and named_states.get(r) == 'UNKNOWN']
+                  + [r for r, s, _at in foreign if s not in ('OPEN', 'CLOSED')])
+        if unread and not explicit and light and light in (blocked, scheduled):
+            sched = light == scheduled
         wait_role, wait_light = ('scheduled', scheduled) if sched else ('blocked', blocked)
         word = 'scheduled for' if sched else 'blocked on'
         missing = [r for r in named if r not in linked_now]
@@ -498,16 +507,20 @@ def plan(card: dict, facts: dict, state: dict, now: datetime, cfg: dict) -> dict
         # 0.71.0 (#2633): an owner's `scheduled` wait ends on the tickets its own words name alone, each by its own close
         # time: an old link is history, never the event the card waits on (#1690 waited on Gene's drag of ChuangFinance's
         # SHIP card, and its old link to #1829 closing at 11/28/26 5:17 PM PT ended that wait).
+        # 0.71.1 (#2633's review): and only by one of them closing after the line, never by its ETA passing, which asks the
+        # owner whether the wait is over as a wait naming nothing does (#2417's line names #2338, shipped days before it,
+        # and 0.71.0 would have unblocked it at its ETA "because #2338 is closed"); nor while a ticket it is linked to,
+        # named or not, is still open.
         foreign_closed = [at or '' for _r, s, at in foreign if s == 'CLOSED']
         if explicit:
             closed_at = facts.get('blockers_closed_at') or {}
-            deciding, still_open = named or foreign, named_open or foreign_open
+            deciding, still_open = named or foreign, named_open or foreign_open or open_blockers
             last_closed = max([closed_at.get(r) or '' for r in named] + foreign_closed + [''])
         else:
             deciding, still_open = named or linked_now or foreign, open_blockers or foreign_open
             last_closed = max([facts.get('blockers_closed') or ''] + foreign_closed)
         closed_since = last_closed > (line.get('at') or '')
-        decides = bool(deciding) and (closed_since or not (eta and eta > now))
+        decides = bool(deciding) and (closed_since if explicit else (closed_since or not (eta and eta > now)))
         if decides and not missing and not still_open:
             closed = ([f'#{r}' for r in sorted(set(named) | (set() if explicit else set(linked_now)))]
                       + [r for r, _s, _at in foreign])
@@ -1065,19 +1078,24 @@ def letter(owner: str, items, idle: dict = None) -> tuple:
 
 
 def comment_body(when: datetime, found: str, did: str) -> str:
-    """The card's one scrum master comment, edited in place when what a sweep found or did changes (0.71.0): when, what
-    it found and what it did."""
-    return f"{MARKER} · {pt(when)}\n\n- Found: {found or 'nothing to do'}\n- Did: {did or 'nothing'}"
+    """The card's one scrum master comment, edited in place when what a sweep found or did changes (0.71.0): since when,
+    what it found and what it did. The stamp says since when the finding stands (0.71.1), as an unchanged finding is
+    not written again."""
+    return f"{MARKER} · since {pt(when)}\n\n- Found: {found or 'nothing to do'}\n- Did: {did or 'nothing'}"
 
 
 def _sweep_status(c: dict, login: str) -> bool:
-    """Whether a comment is the sweep's own status comment: it opens with the marker and its stamp, and its author is
-    the lead's login or an app (0.71.0, SMADPickleBot #2633: a host that writes as its GitHub App writes the sweep's
-    comments as the app)."""
+    """Whether a comment is the sweep's own status comment: it opens with the marker and its stamp, its author is the
+    lead's login or an app (0.71.0, SMADPickleBot #2633: a host that writes as its GitHub App writes the sweep's comments
+    as the app), and it holds nothing but its Found and Did lines and a host's signature (0.71.1), so a person's pasted
+    copy with words of their own is never taken for it and overwritten."""
     author = c.get('author') or {}
     who = author.get('login') or ''
-    return ((c.get('body') or '').startswith(MARKER + ' ·')
-            and (who == login or author.get('__typename') == 'Bot' or who.endswith('[bot]')))
+    body = c.get('body') or ''
+    if not body.startswith(MARKER + ' ·') or not (who == login or author.get('__typename') == 'Bot' or who.endswith('[bot]')):
+        return False
+    rest = [ln.strip() for ln in body.splitlines()[1:] if ln.strip()]
+    return all(ln.startswith(('- Found:', '- Did:', '—')) for ln in rest)
 
 
 def _finding(body: str) -> tuple:
@@ -1138,9 +1156,12 @@ class GitHub:
             return self._cards[int(n)]
         data = self.run.graphql(CARD_QUERY, {'owner': owner, 'repo': name, 'n': int(n)})
         try:
-            return (data['repository']['issue'] or {}) if data else {}
+            got = (data['repository']['issue'] or {}) if data else {}
         except (KeyError, TypeError):
             return {}
+        if got and not foreign:
+            self._cards[int(n)] = got   # 0.71.1: a ticket a wait names is read once a sweep, its state then its node id
+        return got
 
     def flush(self) -> list:
         """The queued field writes in ONE aliased mutation a tickets.MOVE_CHUNK of cards, a card's writes merged (the
@@ -1413,6 +1434,7 @@ def sweep(cfg=None, gh=None, store=None, mail=None, now=None, dry=False, out=pri
                 else:
                     state.pop('prio_assigned', None)
                     did.append(f'Priority set: {who_leads} unassigned')
+        acted = bool(did)   # 0.71.1: what the plan's own actions did, before any question is asked
         key = question_key(p['question'])
         # An unanswered question is asked again once ASK_AGAIN_HOURS pass; one that names its own wait (`again_minutes`:
         # a card in the working column nobody has started, UNSTARTED_AGAIN_MINUTES) once that passes instead.
@@ -1437,7 +1459,7 @@ def sweep(cfg=None, gh=None, store=None, mail=None, now=None, dry=False, out=pri
                 did.append(f'{needs}: its owner is {who_leads}')
             else:
                 letters.setdefault(to, []).append((n, card.get('title') or '', question, (c.get('content') or {}).get('url') or ''))
-                did.append(f'asked {to}' + (f' again ({count} times since {first[:16]})' if count > 1 else ''))
+                did.append(f'asked {to}' + (f' again ({count} times since {pt(datetime.fromisoformat(first))})' if count > 1 else ''))
             state['asked'], state['asked_at'] = key, now.isoformat()
             state['asked_count'], state['first_asked_at'] = count, first
         elif not key:
@@ -1453,7 +1475,9 @@ def sweep(cfg=None, gh=None, store=None, mail=None, now=None, dry=False, out=pri
             gh.comment(n, body)
         elif _finding(mine[-1].get('body')) != _finding(body):
             gh.edit_comment(mine[-1]['databaseId'], body)
-        if p['change']:
+        # 0.71.1 (#2633's review): a change line is posted only by the run that made the change; the unblock and the lead's
+        # answer on a wait set one on every pass until the owner writes a new line, and each later sweep posted it again
+        if p['change'] and acted:
             gh.comment(n, f"{MARKER}: {p['change']}")
         if did:   # a host's listener skips this card's own edits for a while after (never its own trigger)
             state['acted_at'] = now.isoformat()
