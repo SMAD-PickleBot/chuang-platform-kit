@@ -26,7 +26,11 @@ ASK = re.compile(rf'\b({VERBS})\s+(ticket\s+)?({NUMS})\b', re.I)
 # A message another session sent arrives as a prompt too (10/28/26 9:30 AM PT: Black Widow's "start store build 19"
 # moved closed #19 back to Shipyard, twice), and so does a subagent's hand-back (10/30/26 11:02 PM PT, SMADPickleBot
 # #650: a research agent's "cold start 48 s" moved closed #48 to the Shipyard, twice): only Gene's own words move a card.
-PEER = re.compile(r'<cross-session-message\b|^\s*Another Claude session sent a message|<agent-message\b|\[Subagent hand-back\]', re.I)
+# A background task's notification and a workflow's result arrive as a prompt too (11/28/26, SMADPickleBot #2641: "start
+# #620 now" in a reviewer's example and "Build #2588 with #2601" in a workflow's summary each ran tickets.py start, which
+# repointed the session's do-now record at a closed ticket): they are the harness's words, never Gene's.
+PEER = re.compile(r'<cross-session-message\b|^\s*Another Claude session sent a message|<agent-message\b|\[Subagent hand-back\]'
+                  r'|<task-notification\b|\[SYSTEM NOTIFICATION\b', re.I)
 # A number wearing a unit is a measurement, not a ticket ("cold start 48 s", "take 250 MB", "do 95%").
 UNIT = re.compile(r'\s*(?:(?:s|ms|secs?|seconds?|min|minutes?|h|hours?|[KMG]i?B|x)\b|%)', re.I)
 

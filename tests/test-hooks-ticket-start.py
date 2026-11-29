@@ -48,6 +48,13 @@ with tempfile.TemporaryDirectory() as d:
            T.numbers('idle RAM 4.2 GB; cold start 48 s / 8 s; take 250 MB; do 95% of it; fix 12 minutes later'),
            T.numbers('start 48'), T.numbers('start #48 s later')),
           ([], [], [], ['48'], ['48']))
+    check("SMADPickleBot #2641 (11/28/26): a background task's notification and a workflow's result name nothing; Gene's own "
+          '"do 466" still does',
+          (T.numbers('[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event\n<task-notification>\n'
+                     "<result>... so Ann can be told 'start #620 now'</result>\n</task-notification>"),
+           T.numbers('<task-notification>\n<task-id>w1</task-id>\n<summary>Build #2588 with #2601, #2600</summary>\n</task-notification>'),
+           T.numbers('do 466')),
+          ([], [], ['466']))
     started.clear()
     rc2 = T.main(io.StringIO(json.dumps({'prompt': 'do 466', 'cwd': tempfile.gettempdir()})), popen=lambda a, **k: started.append(a), out=io.StringIO())
     rc3 = T.main(io.StringIO('not json'), popen=lambda a, **k: started.append(a), out=io.StringIO())
