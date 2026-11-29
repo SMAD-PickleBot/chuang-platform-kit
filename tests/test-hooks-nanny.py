@@ -138,6 +138,62 @@ def main():
            any(r.get('command') == 'x' for r in (N.load(N.state_path('s7')).get('runs') or {}).values())),
           (['somethingElse', 'stdout'], 'started', False))
     os.environ.pop('NANNY_TASKS_ROOT', None)
+
+    # 1.43.0 (kit #197; Gene, 11/28/26 10:28 PM PT, after a session ended its turn with its own workflow running and sat
+    # idle 45 minutes): a Workflow start is recorded from its result, holds the Stop once while it runs, is said on tool
+    # results past its 10-minute bound and holds once more there; its task file ends it, and a quiet journal is gone
+    roots = os.path.join(d, 'tmp2')
+    tasks = os.path.join(roots, 'claude', 'D--code-app', 'w1', 'tasks')
+    os.makedirs(tasks)
+    journal_dir = os.path.join(d, 'wf_abc')
+    os.makedirs(journal_dir)
+    with open(os.path.join(journal_dir, 'journal.jsonl'), 'w', encoding='utf-8') as f:
+        f.write('{"type": "launched"}\n')
+    os.environ['NANNY_TASKS_ROOT'] = roots
+    os.environ['NANNY_DIR'] = os.path.join(d, 'state4')
+    wf = {'session_id': 'w1', 'tool_name': 'Workflow', 'tool_input': {'script': '...'},
+          'tool_response': {'taskId': 'wq1', 'runId': 'wf_abc', 'summary': 'Scope two App cuts', 'status': 'async_launched',
+                            'transcriptDir': journal_dir, 'taskType': 'workflow'}}
+    started = N.post(wf, t0)
+    os.utime(os.path.join(journal_dir, 'journal.jsonl'), (t0 + 60, t0 + 60))
+    held1 = N.stop({'session_id': 'w1'}, t0 + 60)
+    held1_again = N.stop({'session_id': 'w1'}, t0 + 70)
+    early = N.post(other_w := {'session_id': 'w1', 'tool_name': 'Read', 'tool_input': {}, 'tool_response': 'x'}, t0 + 120)
+    os.utime(os.path.join(journal_dir, 'journal.jsonl'), (t0 + 600, t0 + 600))
+    past = N.post(other_w, t0 + 601)
+    past_soon = N.post(other_w, t0 + 700)
+    past_later = N.post(other_w, t0 + 902)
+    held2 = N.stop({'session_id': 'w1'}, t0 + 903)
+    held2_again = N.stop({'session_id': 'w1'}, t0 + 904)
+    check('the positive case (kit #197): a running workflow holds the Stop once with the wake-up to arm, says nothing '
+          'on tool results before its bound, past it every 5 minutes, and holds the Stop once more',
+          (started, 'workflow wq1 (Scope two App cuts) is still running (1 min): arm a wake-up' in held1, held1_again,
+           early, 'has run 10 min, past its 10-minute bound: stop it (TaskStop wq1)' in past, past_soon,
+           'has run 15 min' in past_later, 'past its 10-minute bound' in held2, held2_again),
+          ('', True, '', '', True, '', True, True, ''))
+    with open(os.path.join(tasks, 'wq1.output'), 'w', encoding='utf-8') as f:
+        f.write('{"summary": "done"}')
+    done_wf = (N.post(other_w, t0 + 1000), N.stop({'session_id': 'w1'}, t0 + 1001),
+               'wq1' in (N.load(N.state_path('w1')).get('runs') or {}))
+    check('  its task file ends it: no line, no hold, and the run is forgotten', done_wf, ('', '', False))
+    wf2 = dict(wf, tool_response=dict(wf['tool_response'], taskId='wq2'))
+    N.post(wf2, t0)
+    quiet_gone = N.stop({'session_id': 'w1'}, t0 + 600 + N.GONE_S + 60)   # the journal last moved at t0 + 600
+    check('  a workflow whose journal has not moved for an hour is gone: no hold', quiet_gone, '')
+    sentence = {'session_id': 'w1', 'tool_name': 'Workflow', 'tool_input': {},
+                'tool_response': 'Workflow launched in background. Task ID: wq3\nSummary: x\nTranscript dir: ' + journal_dir}
+    N.post(sentence, t0)
+    check("  a start read from the result's sentence is recorded the same way",
+          (N.load(N.state_path('w1')).get('runs') or {}).get('wq3', {}).get('kind'), 'workflow')
+    r = bounded.run([BASH, os.path.join(HOOKS, 'nanny.sh')],
+                    input=json.dumps(dict(wf, hook_event_name='PostToolUse', session_id='w9')),
+                    capture_output=True, text=True, timeout=30,
+                    env=dict(os.environ, NANNY_DIR=os.path.join(d, 'state5')))
+    # w9 has no tasks folder, so the start is kept as `unmatched`: the state file written is what proves Python ran
+    check("  the launcher's fast path lets a Workflow call through to Python, which records it",
+          (r.returncode, (N.load(os.path.join(d, 'state5', 'w9.json')).get('unmatched') or {}).get('tool')),
+          (0, 'Workflow'))
+    os.environ.pop('NANNY_TASKS_ROOT', None)
     print(f'{len(failures)} failure(s)')
     return 1 if failures else 0
 

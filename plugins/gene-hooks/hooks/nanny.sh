@@ -10,6 +10,7 @@ input=$(cat)
 # bash before any Python.
 case "$input" in
   *'"run_in_background":true'*|*'"run_in_background": true'*) ;;
+  *'"tool_name":"Workflow"'*|*'"tool_name": "Workflow"'*) ;;   # 1.43.0 (kit #197): a Workflow start is recorded too
   *)
     sid=""
     [[ "$input" =~ \"session_id\"[[:space:]]*:[[:space:]]*\"([^\"]+)\" ]] && sid="${BASH_REMATCH[1]}"

@@ -21,6 +21,16 @@ quiet by design (NANNY_QUIET, a regex; by default a `wait --for` mail pull, and 
 redirected to a file) is never flagged for being quiet. At Stop,
 a flagged run still running that no Stop has shown yet holds the turn once (the release-profile gate's way), so the
 session explains it or stops it. No model call; a missing or unreadable file is no flag. Standard library only.
+
+A Workflow the session starts is watched too (1.43.0, chuang-platform-kit-tickets #197; Gene, 11/28/26 10:28 PM PT, after
+a session ended its turn at 8:51 PM PT with a workflow it called 10-minute bounded still running, nothing woke it, and it
+sat idle until his "what's going on here" 45 minutes later): its start is recorded from the Workflow tool's result (its
+task id), and it runs until its task file, written whole when the run ends, appears in the session's tasks folder; a run
+whose journal has not moved for GONE_S is taken as gone. A Stop while one runs holds the turn once per run: arm a
+wake-up at the run's bound (a background `sleep` re-invokes the session when it exits) or stay in the turn. Past
+BOUND_S (10 minutes, claude-shared's bound for a delegated build with its review) every tool result says so, at most
+once every BOUND_EVERY_S, and the next Stop holds once more: stop it (TaskStop) and finish by hand from its journal, or
+say why it runs on.
 """
 import json
 import os
@@ -37,6 +47,12 @@ EXITED = '[exited with code'
 # Quiet by design (1.22.2, SMADPickleBot #1277): a mail pull, and a run whose output reaches the task file only at its end,
 # piped through tail or redirected to a file (11/9/26: a dock-push `| tail -5` and an app build `> build.log` flagged)
 QUIET_OK = re.compile(os.environ.get('NANNY_QUIET') or r'\bwait\s+--for\b|\|\s*tail\b|(?<![<>&\d])>\s*[^\s&|>]')
+# A Workflow (1.43.0, kit #197)
+WF_STARTED = re.compile(r'Workflow launched in background\. Task ID: (\S+)')
+WF_DIR = re.compile(r'Transcript dir: (\S[^\r\n]*)')
+BOUND_S = 600          # claude-shared: a delegated build with its review is bounded at 10 minutes
+BOUND_EVERY_S = 300    # how often a run past its bound is said again on tool results
+GONE_S = 3600          # a journal quiet this long is a run that ended without a task file (stopped, or the app restarted)
 
 
 def state_path(session: str) -> str:
@@ -91,11 +107,48 @@ def output_for(task: str, session: str = '', roots=None) -> str:
     return ''
 
 
+def tasks_dir(session: str, roots=None) -> str:
+    """This session's tasks folder, `<tmp>/claude/<project>/<session>/tasks`, the one that exists; '' when none does."""
+    import glob
+    import tempfile
+    for root in roots or [os.environ.get('NANNY_TASKS_ROOT') or tempfile.gettempdir()]:
+        hits = glob.glob(os.path.join(root, 'claude', '*', session, 'tasks')) if session else []
+        if hits:
+            return hits[0]
+    return ''
+
+
+def record_workflow(event: dict, state: dict, now: float) -> bool:
+    """A Workflow start (1.43.0, kit #197), from the call's result: its task id (the result's `taskId`, or its sentence
+    "Task ID: <id>"), the task file its end will write in this session's tasks folder, and its journal's folder; True
+    when the state changed. A start it cannot read is kept as `unmatched`, as a Bash start's is."""
+    resp = event.get('tool_response')
+    text = response_text(resp) if not isinstance(resp, dict) else json.dumps(resp)
+    task = str(resp.get('taskId') or '') if isinstance(resp, dict) else ''
+    m = WF_STARTED.search(text)
+    task = task or (m.group(1).rstrip('.') if m else '')
+    folder = (str(resp.get('transcriptDir') or '') if isinstance(resp, dict) else '') or \
+        ((WF_DIR.search(text) or [None, ''])[1] if WF_DIR.search(text) else '')
+    tasks = tasks_dir(str(event.get('session_id') or ''))
+    if not (task and tasks):
+        state['unmatched'] = {'at': now, 'task': task, 'tool': 'Workflow',
+                              'shape': sorted(resp) if isinstance(resp, dict) else type(resp).__name__, 'text': text[:200]}
+        return True
+    summary = (resp.get('summary') if isinstance(resp, dict) else '') or ''
+    state.setdefault('runs', {})[task] = {'kind': 'workflow', 'command': f'Workflow: {summary}'[:300],
+                                          'path': os.path.join(tasks, f'{task}.output'),
+                                          'journal': os.path.join(folder, 'journal.jsonl') if folder else '',
+                                          'started': now}
+    return True
+
+
 def record(event: dict, state: dict, now: float) -> bool:
     """A background Bash start, from the call's result; True when the state changed. The task and its output file are
     read from the result's sentence when it has one, else the task from its fields (ID_KEYS) and the file found by
     output_for; a start neither gives is kept as `unmatched` (the result's field names and its first words), so the
-    next miss shows its real shape."""
+    next miss shows its real shape. A Workflow start is record_workflow's."""
+    if event.get('tool_name') == 'Workflow':
+        return record_workflow(event, state, now)
     if event.get('tool_name') != 'Bash' or not (event.get('tool_input') or {}).get('run_in_background'):
         return False
     resp = event.get('tool_response')
@@ -114,8 +167,26 @@ def record(event: dict, state: dict, now: float) -> bool:
     return True
 
 
+def look_workflow(run: dict, now: float) -> tuple:
+    """A workflow's (running, flag kind or '', last line, age): running until its task file is there, or until its
+    journal has not moved for GONE_S; 'past_bound' once it has run BOUND_S, else 'running' (every running workflow is
+    one to hold a Stop for)."""
+    if os.path.exists(run.get('path') or ''):
+        return False, '', '', 0
+    age = now - float(run.get('started') or now)
+    try:
+        moved = os.stat(run['journal']).st_mtime if run.get('journal') else float(run.get('started') or now)
+    except OSError:
+        moved = float(run.get('started') or now)
+    if now - moved >= GONE_S:
+        return False, '', '', 0
+    return True, ('past_bound' if age >= BOUND_S else 'running'), '', age
+
+
 def look(run: dict, now: float) -> tuple:
     """(running, flag kind or '', last line, age seconds) for one recorded run; an unreadable output is not running."""
+    if run.get('kind') == 'workflow':
+        return look_workflow(run, now)
     try:
         st = os.stat(run['path'])
         with open(run['path'], 'rb') as f:
@@ -143,6 +214,16 @@ WHY = {'waits': 'its output says it is waiting', 'silent': f'it has printed noth
 
 
 def line_for(task: str, run: dict, kind: str, last: str, age: float) -> str:
+    if run.get('kind') == 'workflow':
+        minutes = round(age / 60)
+        what = run.get('command', '').removeprefix('Workflow: ')[:110]
+        if kind == 'past_bound':
+            return (f"workflow {task} ({what}) has run {minutes} min, past its "
+                    f"{BOUND_S // 60}-minute bound: stop it (TaskStop {task}) and finish by hand from its journal, or say "
+                    "why it runs on")
+        return (f"workflow {task} ({what}) is still running ({minutes} min): arm a wake-up at "
+                "its bound (a background `sleep` with run_in_background re-invokes you when it exits) or stay in the "
+                "turn, then end it")
     return (f"background run {task} ({run.get('command', '')[:120]}), {round(age)} s old: {WHY[kind]}; "
             f"last line: {last[:200] or '(none)'}")
 
@@ -158,6 +239,13 @@ def post(event: dict, now: float) -> str:
         if not running:
             del state['runs'][task]
             changed = True
+            continue
+        if run.get('kind') == 'workflow':
+            # quiet on tool results until its bound; past it, said again every BOUND_EVERY_S
+            if kind == 'past_bound' and now - float(run.get('said_at') or 0) >= BOUND_EVERY_S:
+                run['said_at'] = now
+                changed = True
+                told.append(line_for(task, run, kind, last, age))
             continue
         if kind and kind not in run.get('told', []):
             run.setdefault('told', []).append(kind)
@@ -183,6 +271,14 @@ def stop(event: dict, now: float) -> str:
         running, kind, last, age = look(run, now)
         if not running:
             del state['runs'][task]
+            continue
+        if run.get('kind') == 'workflow':
+            # once while it runs, and once more once it has passed its bound (kit #197)
+            mark = 'held_bound' if kind == 'past_bound' else 'held'
+            if not run.get(mark):
+                run[mark] = True
+                run['held'] = True
+                held.append(line_for(task, run, kind, last, age))
             continue
         kind = kind or (run.get('told') or [''])[-1]
         if run.get('flagged') and not run.get('held') and kind:
