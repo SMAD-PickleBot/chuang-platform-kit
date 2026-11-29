@@ -86,6 +86,27 @@ def main():
            guard("gcloud run jobs executions list --job smad-court-booking --format='table(name)'", tool='PowerShell'),
            guard("git commit -q -m @'\nNo inner quotes here\n'@", tool='PowerShell'),
            guard('gcloud logging read --% "a=\\"b\\""', tool='PowerShell')], [0] * 5)
+    # 1.44.0 (kit #198): a foreground poll loop is refused, naming the next card when the project gives one
+    loop = 'until [ -s /tmp/claude/x/tasks/b1.output ]; do sleep 3; done; tail -3 /tmp/claude/x/tasks/b1.output'
+    check('the positive case (kit #198): Black Widow\'s foreground poll loop on a task file is refused; the same in the '
+          'background, a loop that never sleeps and a plain sleep are allowed; a PowerShell Start-Sleep loop is refused',
+          [guard(loop), guard(loop, run_in_background=True), guard('while read f; do echo "$f"; done < list.txt'),
+           guard('sleep 5'), guard('while (-not (Test-Path x)) { Start-Sleep -Seconds 3 }', tool='PowerShell'),
+           guard('while true; do gh run view 1 --json status; sleep 10; done')],
+          [2, 0, 0, 0, 2, 2])
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('fg', os.path.join(HOOKS, 'foreground-guard.py'))
+    fg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fg)
+    ev = {'tool_name': 'Bash', 'tool_input': {'command': loop}, 'session_id': 's1'}
+    named = fg.reason(ev, ask=lambda e: {'ticket': '2653', 'title': 'Cut the App run', 'how': 'python scripts/tickets.py start 2653'})
+    none = fg.reason(ev, ask=lambda e: {})
+    broken = fg.reason(ev, ask=lambda e: 1 / 0)
+    check('  the reason names the next card and how to start it when the project gives one; none, or a failing ask, '
+          'leaves the refusal without it',
+          ('Your next card is #2653 Cut the App run: take it meanwhile (python scripts/tickets.py start 2653).' in named,
+           'next card' in none, 'next card' in broken, 'A wait is a watch' in none),
+          (True, False, False, True))
     print(f'\n{len(failures)} failure(s)')
     return 1 if failures else 0
 
