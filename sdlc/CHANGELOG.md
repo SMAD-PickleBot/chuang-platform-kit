@@ -3,6 +3,15 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.74.0 - 2026-11-28 PT
+
+- The full sweep writes its duty record, `scrum.duties` whole, to the `duties` collection's `board` document {at, owners}
+  (`keep_duties`; chuang-platform-kit-tickets #199, Gene, 11/28/26 11:13 PM PT: "Do kit 199").
+- No letter that repeats a hold: an owner whose own session marked itself held on that very card within `LIVE_MINUTES`
+  (10; the host's keeper writes the `live` collection's `<owner_key>` {ticket, at}) gets no "start #N now" in its letter,
+  the card's own question still sent (`held_live`, `owner_key`). New settings `duties` ('session_duties') and `live`
+  ('session_live'). Suite: tests/test-sdlc-scrum.py.
+
 ## 0.73.0 - 2026-11-28 PT
 
 - `scrum.next_card(cards, owner, cfg, exclude=())`: the one pick of a session's next shipyard card, moved from

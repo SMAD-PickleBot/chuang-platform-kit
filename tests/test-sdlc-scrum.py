@@ -611,6 +611,42 @@ check('the same question is not asked twice', (len(letters), any('asked Ann' in 
 dry = Board({'status:"Building"': [dict(card(603, light='busy'), status='Building')]}, issues={603: issue(603)})
 S.sweep(CFG, S.GitHub(CFG, run=dry, dry=True), Records(), now=NOW, dry=True)
 check('a dry run writes nothing', dry.writes, [])
+# 0.74.0 (kit #199): the full sweep writes its duty record, and an owner whose own session is held on the card gets no
+# idle letter that says it again
+rec = store.get('session_duties', 'board') or {}
+check('the positive case (kit #199): the full sweep writes the duty record, every owner\'s next, building and waiting',
+      (rec.get('at'), sorted(rec.get('owners') or {}), (rec.get('owners') or {}).get('Ann', {}).get('building')),
+      ((NOW + timedelta(minutes=10)).isoformat(), ['Ann'], [600]))   # the second sweep above wrote it again
+
+
+def idle_board(n):
+    return Board({'status:"Building"': [dict(card(n, prio='P2'), status='Building')], 'is:closed': [], 'is:draft': []},
+                 issues={n: issue(n)})
+
+
+letters.clear()
+live = Records()
+live.set('session_live', 'ann', {'ticket': '604', 'at': (NOW - timedelta(minutes=2)).isoformat()})
+held_lines = S.sweep(CFG, S.GitHub(CFG, run=idle_board(604)), live, now=NOW)
+held_letters = list(letters)
+letters.clear()
+old = Records()
+old.set('session_live', 'ann', {'ticket': '604', 'at': (NOW - timedelta(minutes=S.LIVE_MINUTES + 1)).isoformat()})
+S.sweep(CFG, S.GitHub(CFG, run=idle_board(604)), old, now=NOW)
+old_letters = list(letters)
+letters.clear()
+other = Records()
+other.set('session_live', 'ann', {'ticket': '999', 'at': NOW.isoformat()})
+S.sweep(CFG, S.GitHub(CFG, run=idle_board(604)), other, now=NOW)
+other_letters = list(letters)
+check('  a session held on its own card within LIVE_MINUTES gets no "start" in its letter (the card\'s own question still '
+      'goes); an old mark or another card gets the start as before',
+      (any("Ann's own session is held on #604; no idle letter" in ln for ln in held_lines), [s for _, s in held_letters],
+       [s for _, s in old_letters], [s for _, s in other_letters]),
+      (True, ['Scrum master: 1 Shipyard card needs a word'],
+       ['Scrum master: start #604 now (1 Shipyard card needs a word)'],
+       ['Scrum master: start #604 now (1 Shipyard card needs a word)']))
+check('  owner_key is the record id', (S.owner_key('Snow White'), S.owner_key('Black Widow')), ('snow-white', 'black-widow'))
 # 0.71.0 (SMADPickleBot #2633; Gene, 11/28/26 5:02 PM PT: "stop saying the same damn thing every 30 minutes on the
 # ticket"): the card's one status comment is found whoever wrote it, and a finding that did not change writes nothing.
 building = say('Scrum: building | eta 11/11/26 6 PM', 30)

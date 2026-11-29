@@ -117,6 +117,8 @@ _SET = _tenant.Layered('scrum', {   # a tenant's settings layered over it (tenan
     'warm_state': None,     # 0.29.0: (store) -> (alive, note): whether the host's dock warm is running now, and its
                             # last word; None: no such record, the Warming limit alone decides
     'release_train': True,  # 0.31.0: False for a board with no dock, warm or ship card: sweep() skips those parts
+    'duties': 'session_duties',   # 0.74.0 (kit #199): the collection a full sweep writes its duty record to, doc `board`
+    'live': 'session_live',       # 0.74.0: a session's own mark that its keeper holds it on a card, {ticket, at}, by owner
 })
 
 
@@ -1052,6 +1054,39 @@ def duties(cards, cfg: dict) -> dict:
     return out
 
 
+LIVE_MINUTES = 10   # 0.74.0: a live mark younger than this says the owner's own session is being held on its card
+
+
+def owner_key(owner: str) -> str:
+    """An owner's document id: their name lowercased, every run of other characters a hyphen ('Snow White': 'snow-white')."""
+    return re.sub(r'[^a-z0-9]+', '-', (owner or '').lower()).strip('-')
+
+
+def held_live(store, owner: str, ticket, now: datetime) -> bool:
+    """0.74.0 (kit #199): whether `owner`'s own session marked itself held on `ticket` within LIVE_MINUTES (the host's
+    keeper writes `live`/<owner_key> {ticket, at}); a mark that cannot be read is no mark."""
+    try:
+        mark = store.get(_SET['live'], owner_key(owner)) or {}
+        at = datetime.fromisoformat(str(mark.get('at') or '').replace('Z', '+00:00'))
+    except Exception:   # noqa: BLE001 - no mark: the letter goes as before
+        return False
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=timezone.utc)
+    return str(mark.get('ticket') or '') == str(ticket) and 0 <= (now - at).total_seconds() < LIVE_MINUTES * 60
+
+
+def keep_duties(store, cards, cfg: dict, now: datetime, dry: bool = False) -> list:
+    """0.74.0 (kit #199): the full sweep's duty record (duties) written whole to `duties`/board {at, owners}; its line."""
+    got = duties(cards, cfg)
+    if dry:
+        return [f'scrum: duties for {len(got)} owner(s) (dry run: not written)']
+    try:
+        store.set(_SET['duties'], 'board', {'at': now.isoformat(), 'owners': {o: dict(d) for o, d in got.items()}})
+    except Exception as e:   # noqa: BLE001 - a record not kept never stops the sweep
+        return [f'scrum: the duty record was not written ({type(e).__name__}); next sweep']
+    return [f'scrum: duties written for {len(got)} owner(s)']
+
+
 def idle_sweep(cfg: dict, cards, starts: dict, store, now: datetime, dry: bool = False) -> tuple:
     """(lines, {owner: item}) of a full sweep's idle owners (idle_owners), each item carrying `sweeps`, how many full
     sweeps in a row found the owner idle, and `since`, the first of them (the owner's record, IDLE_KEY in the sweep's
@@ -1558,8 +1593,15 @@ def sweep(cfg=None, gh=None, store=None, mail=None, now=None, dry=False, out=pri
         # at the next).
         idle_lines, idling = idle_sweep(cfg, open_rows, starts, store, now, dry)
         lines += idle_lines
+        # 0.74.0 (kit #199): no letter that repeats a hold. An owner whose own session marked itself held on that very
+        # card a few minutes ago is being kept on it by their keeper; the "start #N now" letter would say it again.
+        for owner in list(idling):
+            if held_live(store, owner, idling[owner]['number'], now):
+                lines.append(f"scrum: {owner}'s own session is held on #{idling[owner]['number']}; no idle letter")
+                idling.pop(owner)
         for owner in idling:
             letters.setdefault(owner, [])
+        lines += keep_duties(store, open_rows, cfg, now, dry)
     else:
         warming, wrecked = {}, {}
     lines += gh.flush()   # #1207: every field write this sweep decided, in one aliased mutation
