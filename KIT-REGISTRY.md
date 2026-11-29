@@ -1824,7 +1824,7 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `pt(dt)` | 'Sat 10/10/26 1:30 AM PT' in the configured zone (the year always), labelled with the configured `zone_label`, else the zone's own label: chuang-platform-kit's clock.human_time (0.3.1), never a copy of its format. |
 | `clean(line)` | One error line as it is shown: redacted, one line, trimmed. |
 | `system_key(kind, *parts)` | The store id of a system's incident: kind and name, no slashes. |
-| `variant_of(command, args)` | A job run's identity by its arguments (catalog variants): the arguments without the interpreter's -u, the script name and --only <steps>; None for a run that is not an alert: a deploy's smoke test (--help) or a hand `python -c`. |
+| `variant_of(command, args)` | A job run's identity by its arguments (catalog variants): the arguments without the interpreter's -u, the script name, --only <steps>, and where its result is told (--reply-chat-id <chat> and --whatsapp-notify, 0.5.1, SMADPickleBot #2645: a chat id may be a p… |
 | `only_steps(args)` | The steps a run was limited to with --only (empty when it ran them all). |
 | `entry_text(entry)` | A LogEntry's words: jsonPayload.message, textPayload, a request's method, path and status, or an audit entry's status message. |
 | `step_error(message)` | 'weekly costs-page failed (exit 1): <error>' -> '<error>' (a leading 'ERROR: ' dropped). |

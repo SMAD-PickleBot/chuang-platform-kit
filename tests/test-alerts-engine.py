@@ -371,5 +371,17 @@ check('  stale is bool(stale_why), a zoneless stamp read as UTC',
       ([E.stale(d, at(NOW)) for d in SAMPLES], [bool(E.stale_why(d, at(NOW))) for d in SAMPLES]),
       ([True, True, False, False, False], [True, True, False, False, False]))
 
+# 0.5.1 (SMADPickleBot #2645): where a run's result is told is no part of its identity, since a chat id may be a
+# phone number and the variant is the incident's key, subject and issue title.
+CANCEL = ['-u', 'court-booking.py', '--cancel-reservation', '12/01/2026 7:00 PM', '--court', 'North']
+check("variant: a court cancel asked from a chat keys on its slot and court alone, never the chat",
+      (E.variant_of('', CANCEL + ['--whatsapp-notify', '--reply-chat-id', '15551234567@c.us']),
+       E.variant_of('', CANCEL + ['--reply-chat-id=15551234567@c.us']),
+       E.variant_of('', CANCEL + ['--reply-chat-id', '120363000000000000@g.us', '--whatsapp-notify'])),
+      ('--cancel-reservation 12/01/2026 7:00 PM --court North',) * 3)
+check("  the other arguments stay, --only still goes",
+      (E.variant_of('', ['-u', 'x.py', '--only', 'a,b', '--task', 'billing']), E.variant_of('', ['--help'])),
+      ('--task billing', None))
+
 print(f"\n{len(fails)} failure(s)")
 sys.exit(1 if fails else 0)

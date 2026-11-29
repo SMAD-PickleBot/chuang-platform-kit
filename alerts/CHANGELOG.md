@@ -1,5 +1,12 @@
 # chuang-alerts changelog
 
+## 0.5.1 (2026-11-28)
+
+- `engine.variant_of` leaves out where a run's result is told: `--reply-chat-id <chat>` (or `=<chat>`) and
+  `--whatsapp-notify` (SMADPickleBot #2645). A `/pb court cancel` run carried the chat it was asked from, and the
+  variant is the incident's key, subject, Slack post and issue title, so an admin's direct chat put a phone number in
+  each. The same run asked from another chat is now the same incident, so its Fixed reaches it.
+
 ## 0.5.0 (2026-11-28)
 
 - `engine`: a job's incident with no failure for a week is closed as stale where `others_open` already closes

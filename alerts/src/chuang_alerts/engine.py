@@ -190,7 +190,10 @@ def system_key(kind: str, *parts) -> str:
 
 def variant_of(command, args):
     """A job run's identity by its arguments (catalog variants): the arguments without the interpreter's
-    -u, the script name and --only <steps>; None for a run that is not an alert: a deploy's smoke test
+    -u, the script name, --only <steps>, and where its result is told (--reply-chat-id <chat> and
+    --whatsapp-notify, 0.5.1, SMADPickleBot #2645: a chat id may be a phone number, and it went into the
+    incident's key, subject, Slack post and issue title; the same run asked from another chat is the same
+    run, so its Fixed reaches the incident); None for a run that is not an alert: a deploy's smoke test
     (--help) or a hand `python -c`."""
     args = [str(a) for a in (args or [])]
     if '--help' in args or '-h' in args or args[:1] == ['-c']:
@@ -200,12 +203,12 @@ def variant_of(command, args):
         if skip:
             skip = False
             continue
-        if a == '-u' or a.endswith('.py'):
+        if a == '-u' or a.endswith('.py') or a == '--whatsapp-notify':
             continue
-        if a == '--only':
+        if a in ('--only', '--reply-chat-id'):
             skip = True
             continue
-        if a.startswith('--only='):
+        if a.startswith(('--only=', '--reply-chat-id=')):
             continue
         out.append(a)
     return ' '.join(out)
