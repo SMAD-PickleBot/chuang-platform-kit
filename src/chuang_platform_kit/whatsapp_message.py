@@ -18,6 +18,7 @@ class MessageType(str, Enum):
     POLL = "poll"                 # Create poll in group
     IMAGE = "image"               # Send image with caption
     REACTION = "reaction"         # The sending account's reaction on a message ('' takes it off; 0.33.0)
+    EDIT = "edit"                 # New words for a message the sending account sent itself (0.57.0)
 
 
 @dataclass
@@ -42,6 +43,8 @@ class WhatsAppMessage:
         reaction_to: The WhatsApp id of the message reacted on (for REACTION type; `content` is the emoji, '' to
             take the account's reaction off). WhatsApp keeps one reaction an account on a message, so a new one
             replaces the account's last.
+        edit_of: The WhatsApp id of the message whose words are changed (for EDIT type; `content` is the new
+            words). Only a message the sending account sent itself, words only, within WhatsApp's 15 minutes.
     """
     message_type: MessageType
     recipient_id: str
@@ -57,6 +60,7 @@ class WhatsAppMessage:
     source: Optional[str] = None
     timestamp: Optional[str] = None
     reaction_to: Optional[str] = None
+    edit_of: Optional[str] = None
 
     def to_dict(self) -> dict:
         """Convert to dictionary for JSON serialization."""
@@ -111,6 +115,12 @@ class WhatsAppMessage:
             # content may be '': that takes the reaction off
             if not self.reaction_to:
                 raise ValueError("reaction_to (the message's WhatsApp id) is required for REACTION type")
+
+        elif self.message_type == MessageType.EDIT:
+            if not self.edit_of:
+                raise ValueError("edit_of (the message's WhatsApp id) is required for EDIT type")
+            if not self.content:
+                raise ValueError("content (the new words) is required for EDIT type")
 
 
 # Convenience factory functions
@@ -223,6 +233,29 @@ def create_reaction(
         recipient_id=chat_id,
         content=emoji or "",
         reaction_to=message_id,
+        source=source,
+        dry_run=dry_run,
+        correlation_id=correlation_id
+    )
+
+
+def create_edit(
+    chat_id: str,
+    message_id: str,
+    text: str,
+    source: str = None,
+    dry_run: bool = False,
+    correlation_id: str = None
+) -> WhatsAppMessage:
+    """Create new words for a message the sending account sent itself (0.57.0): `text` in place of the words of the
+    message whose WhatsApp id is `message_id` in `chat_id`. WhatsApp makes an edit only within 15 minutes of the
+    message's sending (greenapi.EDIT_WINDOW_SECONDS), words only, and tells the chat nothing new. correlation_id is
+    the sender's dedup key: make it differ per edit, or a second edit of the same message is dropped as a duplicate."""
+    return WhatsAppMessage(
+        message_type=MessageType.EDIT,
+        recipient_id=chat_id,
+        content=text or "",
+        edit_of=message_id,
         source=source,
         dry_run=dry_run,
         correlation_id=correlation_id

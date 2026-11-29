@@ -366,3 +366,35 @@ def send_reaction(instance_id: str, api_token: str, chat_id: str, message_id: st
     """
     return call_api(instance_id, api_token, REACTION_METHOD, reaction_payload(chat_id, message_id, emoji),
                     timeout=timeout)
+
+
+EDIT_METHOD = "editMessage"
+
+# WhatsApp's own limit on an edit (0.57.0): 15 minutes after the message was sent. An edit asked for later is
+# accepted by GREEN-API and then reported as not made, so a host counts the window itself before it asks.
+EDIT_WINDOW_SECONDS = 15 * 60
+
+
+def edit_payload(chat_id: str, message_id: str, text: str) -> dict:
+    """The body of GREEN-API's editMessage (0.57.0): the new words `text` for the message `message_id` in `chat_id`.
+    Only a message the instance itself sent through the API can be edited, words only (no picture or caption), and
+    only within EDIT_WINDOW_SECONDS of its sending. For a host that posts through `post` itself (its own status
+    handling); `edit_message` is the call."""
+    return {"chatId": chat_id, "idMessage": message_id, "message": text}
+
+
+def edit_message(instance_id: str, api_token: str, chat_id: str, message_id: str, text: str,
+                 timeout: int = REQUEST_TIMEOUT) -> dict | None:
+    """Change the words of a message the instance sent itself (GREEN-API editMessage, 0.57.0). WhatsApp makes the
+    edit only within EDIT_WINDOW_SECONDS of the message's sending, and sends the chat no new notification.
+
+    Returns:
+        Response dict on success, None on error
+
+    Raises:
+        ValueError: no `message_id`, or `text` empty or blank, before anything is sent (an edit to no words would
+            blank the message, and one with no id names nothing)
+    """
+    if not message_id or not (text or '').strip():
+        raise ValueError("an edit needs the id of the message it changes and its new words")
+    return call_api(instance_id, api_token, EDIT_METHOD, edit_payload(chat_id, message_id, text), timeout=timeout)

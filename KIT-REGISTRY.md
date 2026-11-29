@@ -458,6 +458,8 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `send_file_by_url(instance_id, api_token, chat_id, file_url, caption=, filename=, timeout=)` | Send a file by URL via GREEN-API. |
 | `reaction_payload(chat_id, message_id, emoji=)` | The body of GREEN-API's sendReaction (0.33.0): the instance's own reaction `emoji` on the message `message_id` in `chat_id`, '' to take it off. One reaction an account on a message is WhatsApp's rule, so the newest replaces the last. For a host that posts thr… |
 | `send_reaction(instance_id, api_token, chat_id, message_id, emoji=, timeout=)` | Put the instance's reaction on a message, or take it off with '' (GREEN-API sendReaction, 0.33.0). |
+| `edit_payload(chat_id, message_id, text)` | The body of GREEN-API's editMessage (0.57.0): the new words `text` for the message `message_id` in `chat_id`. Only a message the instance itself sent through the API can be edited, words only (no picture or caption), and only within EDIT_WINDOW_SECONDS of its… |
+| `edit_message(instance_id, api_token, chat_id, message_id, text, timeout=)` | Change the words of a message the instance sent itself (GREEN-API editMessage, 0.57.0). WhatsApp makes the edit only within EDIT_WINDOW_SECONDS of the message's sending, and sends the chat no new notification. |
 
 ## `headless_claude`: Headless Claude on the subscriptions, failing over between accounts (SMAD PickleBot #294, then #660…
 
@@ -875,6 +877,7 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `create_poll(group_id, question, options, multiple_answers=, source=, dry_run=)` | Create a poll in a group chat (signature/joke not applicable). |
 | `create_image(recipient_id, image_url, caption=, source=, dry_run=, include_signature=, correlation_id=)` | Create an image message with optional caption. |
 | `create_reaction(chat_id, message_id, emoji=, source=, dry_run=, correlation_id=)` | Create the sending account's reaction on a message in a chat (0.33.0): `emoji` on the message whose WhatsApp id is `message_id`, '' to take the account's reaction off. One reaction an account on a message is WhatsApp's rule, so the newest replaces the last. c… |
+| `create_edit(chat_id, message_id, text, source=, dry_run=, correlation_id=)` | Create new words for a message the sending account sent itself (0.57.0): `text` in place of the words of the message whose WhatsApp id is `message_id` in `chat_id`. WhatsApp makes an edit only within 15 minutes of the message's sending (greenapi.EDIT_WINDOW_S… |
 
 ## `whatsapp_publisher`: WhatsApp Message Publisher for Pub/Sub Event-Driven Architecture
 
@@ -887,6 +890,7 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `send_poll(group_id, question, options, multiple_answers=, source=, dry_run=)` | Create a poll in a group chat. |
 | `send_image(recipient_id, image_url, caption=, source=, dry_run=, include_signature=, correlation_id=)` | Send an image with optional caption. |
 | `send_reaction(chat_id, message_id, emoji=, source=, dry_run=, correlation_id=)` | Put the sending account's reaction on a message, or take it off (0.33.0). |
+| `send_edit(chat_id, message_id, text, source=, dry_run=, correlation_id=)` | Change the words of a message the sending account sent itself (0.57.0). |
 | `publish_raw(message)` | Publish a pre-constructed WhatsAppMessage. |
 
 ## `chuang_sdlc.alerts`: An alert's incident as a GitHub issue, filed once per opening and closed once the alert watcher say…

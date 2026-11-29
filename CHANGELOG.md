@@ -2,6 +2,18 @@
 
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change.
 
+## 0.57.0 - 2026-11-28 PT
+
+Additive; no host call site changes. **An edit is a WhatsApp message type** (SMADPickleBot #2625: an edit made in a
+host's app of a post the host mirrored to the WhatsApp group changes the group's copy too). `whatsapp_message.MessageType.EDIT`
+with the new envelope field `edit_of` (the WhatsApp id of the message whose words change; `content` is the new words,
+which may not be empty), `create_edit` and `whatsapp_publisher.send_edit`; `greenapi.edit_message`, `EDIT_METHOD` and
+`edit_payload` over GREEN-API's `editMessage`, and `EDIT_WINDOW_SECONDS` (900), WhatsApp's own limit, kept beside the
+call that obeys it; `edit_message` raises `ValueError` for an empty message id or blank words before anything is
+sent, as `send_edit` refuses them. Only a message the instance sent itself can be edited, words only, within those 15 minutes; an
+edit asked for later is accepted and not made, so a host counts the window before it asks. A host's sender that reads
+the envelope with `WhatsAppMessage.from_dict` must run this version before a publisher sends it the new field.
+
 ## 0.56.0 - 2026-11-27 PT
 
 `github_app` (new; SMADPickleBot #1280): a GitHub App's installation tokens, minted from the App's RS256 JWT and kept per

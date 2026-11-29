@@ -139,6 +139,23 @@ try:
           (G.reaction_payload('g@g.us', 'BAE5'), G.reaction_payload('g@g.us', 'BAE5', None), G.REACTION_METHOD),
           ({'chatId': 'g@g.us', 'idMessage': 'BAE5', 'reaction': ''}, {'chatId': 'g@g.us', 'idMessage': 'BAE5', 'reaction': ''},
            'sendReaction'))
+    G.edit_message(IID, FAKE_TOKEN, 'g@g.us', 'BAE550673B9C0497', 'Ann (Picklebot chat): see you at 7')
+    check("editMessage (0.57.0): chatId, idMessage and the new words, 10 s",
+          (posts[-1][0].endswith('/editMessage/' + FAKE_TOKEN), posts[-1][1], posts[-1][2]),
+          (True, {'chatId': 'g@g.us', 'idMessage': 'BAE550673B9C0497', 'message': 'Ann (Picklebot chat): see you at 7'},
+           10))
+    check("  the payload is the one a host posts itself; the method and WhatsApp's 15 minutes",
+          (G.edit_payload('g@g.us', 'BAE5', 'new'), G.EDIT_METHOD, G.EDIT_WINDOW_SECONDS),
+          ({'chatId': 'g@g.us', 'idMessage': 'BAE5', 'message': 'new'}, 'editMessage', 900))
+    _refused, _before = [], len(posts)
+    for _mid, _words in (('', 'new'), (None, 'new'), ('BAE5', ''), ('BAE5', '   '), ('BAE5', None)):
+        try:
+            G.edit_message(IID, FAKE_TOKEN, 'g@g.us', _mid, _words)
+            _refused.append('sent')
+        except ValueError:
+            _refused.append('ValueError')
+    check("  no message id, or no words (empty or blank), is a ValueError before anything is posted",
+          (_refused, len(posts) - _before), (['ValueError'] * 5, 0))
     G.remove_group_participant(IID, FAKE_TOKEN, 'g@g.us', '1@c.us')
     check("removeGroupParticipant: groupId and participantChatId",
           posts[-1][1], {'groupId': 'g@g.us', 'participantChatId': '1@c.us'})

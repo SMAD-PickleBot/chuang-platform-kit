@@ -25,7 +25,8 @@ from .whatsapp_message import (
     create_group_message,
     create_poll,
     create_image,
-    create_reaction
+    create_reaction,
+    create_edit
 )
 
 logger = logging.getLogger(__name__)
@@ -235,6 +236,39 @@ def send_reaction(
         Pub/Sub message ID
     """
     wa_message = create_reaction(chat_id, message_id, emoji, source, dry_run, correlation_id)
+    return publish_whatsapp_message(wa_message)
+
+
+def send_edit(
+    chat_id: str,
+    message_id: str,
+    text: str,
+    source: str = None,
+    dry_run: bool = False,
+    correlation_id: str = None
+) -> str:
+    """
+    Change the words of a message the sending account sent itself (0.57.0).
+
+    WhatsApp makes the edit only within 15 minutes of the message's sending (greenapi.EDIT_WINDOW_SECONDS), words
+    only, and sends the chat no new notification; a host counts the window before it asks.
+
+    Args:
+        chat_id: Phone ID or Group ID the message is in
+        message_id: The WhatsApp id of the message whose words change
+        text: The new words
+        source: Identifier for the sending service
+        dry_run: If True, log but don't actually send
+        correlation_id: Deterministic dedup key, different per edit: the sender drops a second message with the
+            same key. If None, a UUID is generated.
+
+    Returns:
+        Pub/Sub message ID
+
+    Raises:
+        ValueError: No message id or no words, before anything is published
+    """
+    wa_message = create_edit(chat_id, message_id, text, source, dry_run, correlation_id)
     return publish_whatsapp_message(wa_message)
 
 
