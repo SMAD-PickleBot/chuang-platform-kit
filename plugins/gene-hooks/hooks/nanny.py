@@ -58,6 +58,10 @@ WF_DIR = re.compile(r'Transcript dir: (\S[^\r\n]*)')
 BOUND_S = 600          # claude-shared: a delegated build with its review is bounded at 10 minutes
 BOUND_EVERY_S = 300    # how often a run past its bound is said again on tool results
 GONE_S = 3600          # a journal quiet this long is a run that ended without a task file (stopped, or the app restarted)
+# 1.45.0 (kit #199): a Bash run recorded longer ago than this is gone, whatever its file says. keeper.py's first read of
+# Snow White's state (11/28/26) found 25 runs counted as running, the oldest 11 days: killed runs, and outputs that
+# never got the harness's exit line. Forgetting one stops the watching only; it never holds a turn.
+RUN_MAX_S = 6 * 3600
 
 
 def state_path(session: str) -> str:
@@ -192,6 +196,8 @@ def look(run: dict, now: float) -> tuple:
     """(running, flag kind or '', last line, age seconds) for one recorded run; an unreadable output is not running."""
     if run.get('kind') == 'workflow':
         return look_workflow(run, now)
+    if now - float(run.get('started') or now) > RUN_MAX_S:
+        return False, '', '', 0
     try:
         st = os.stat(run['path'])
         with open(run['path'], 'rb') as f:

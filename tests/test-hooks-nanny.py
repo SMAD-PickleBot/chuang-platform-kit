@@ -204,6 +204,39 @@ def main():
     check("  the launcher's fast path lets a Workflow call through to Python, which records it",
           (r.returncode, (N.load(os.path.join(d, 'state5', 'w9.json')).get('unmatched') or {}).get('tool')),
           (0, 'Workflow'))
+    # 1.45.0 (kit #199): a Bash run recorded over RUN_MAX_S ago is gone, its file never read again
+    _o10, ev10 = start(d, 'b10', 'python never-ended.py', 'step 1\n')
+    os.environ['NANNY_DIR'] = os.path.join(d, 'state6')
+    N.post(dict(ev10, session_id='s6'), t0)
+    old = N.post({'session_id': 's6', 'tool_name': 'Read', 'tool_input': {}, 'tool_response': 'x'}, t0 + N.RUN_MAX_S + 1)
+    check('  a run recorded over six hours ago is forgotten: no line, no hold, gone from the state',
+          (old, N.stop({'session_id': 's6'}, t0 + N.RUN_MAX_S + 2), N.load(N.state_path('s6')).get('runs')), ('', '', {}))
+
+    # keeper.py why (1.45.0, kit #199): one block of what may hold a session, each part read as its own hook keeps it
+    kspec = importlib.util.spec_from_file_location('keeper', os.path.join(HOOKS, 'keeper.py'))
+    K = importlib.util.module_from_spec(kspec)
+    kspec.loader.exec_module(K)
+
+    class Gate:
+        def record_path(self, s):
+            return os.path.join(d, 'none.json')
+
+        def idle_path(self, s):
+            p = os.path.join(d, 'idle.json')
+            with open(p, 'w', encoding='utf-8') as f:
+                json.dump({'at': t0, 'ticket': '2653'}, f)
+            return p
+    os.environ['NANNY_DIR'] = os.path.join(d, 'state4')
+    lines = K.why('w1', now=t0 + 30, nanny=N, gate=Gate(), ask=lambda s: {'ticket': '2654', 'title': 'Cut the publish'})
+    check('the positive case (keeper why): the session\'s runs, its do-now record, its idle hold and the project\'s card, '
+          'one line each',
+          (lines[0], any(ln.startswith('  nanny: workflow wq3') for ln in lines), '  do-now record: none' in lines,
+           '  idle hold: last held on #2653, 30 s ago' in lines, '  project: next card #2654 Cut the publish' in lines),
+          ('keeper: session w1', True, True, True, True))
+    check('  a project with no command, or no card, says so',
+          (K.why('w1', now=t0, nanny=N, gate=Gate(), ask=lambda s: None)[-1],
+           K.why('w1', now=t0, nanny=N, gate=Gate(), ask=lambda s: {})[-1]),
+          ('  project: no .do-now.json command here', '  project: no card to work'))
     os.environ.pop('NANNY_TASKS_ROOT', None)
     print(f'{len(failures)} failure(s)')
     return 1 if failures else 0
