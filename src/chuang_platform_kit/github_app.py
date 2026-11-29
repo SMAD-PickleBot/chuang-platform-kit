@@ -14,8 +14,8 @@ The App is the process's own configuration (twelve-factor III): `GH_APP_ID` (Git
 GITHUB_) and `GITHUB_APP_PRIVATE_KEY` (the PEM, mounted from the secret manager) in the environment, and
 `GH_APP_OWNER`, the account the installation is on, as token()'s default. A desktop session has none of them, so it
 keeps its person's own sign-in. A token is kept per owner until 5 minutes before it ends. PyJWT with cryptography signs
-the JWT (`pip install chuang-platform-kit[github-app]`), imported only when a token is minted. Nothing here prints or
-logs a key or a token.
+the JWT (`pip install chuang-platform-kit[github-app]`), imported only when a token is minted; a process without it
+signs through the `openssl` command instead (0.58.0, openssl_jwt). Nothing here prints or logs a key or a token.
 """
 import calendar
 import os
@@ -39,10 +39,49 @@ def configured(env=None) -> bool:
 
 
 def app_jwt(pem: str, app_id: str, now=None) -> str:
-    """The App's RS256 JWT: issued 60 s back, JWT_SECONDS long, its issuer the App's id."""
-    import jwt   # PyJWT with cryptography (the github-app extra)
+    """The App's RS256 JWT: issued 60 s back, JWT_SECONDS long, its issuer the App's id. Signed by PyJWT when the
+    process has it, else by the `openssl` command (openssl_jwt), so a build step or an image without the extra can
+    still write as the App."""
     at = int(now if now is not None else _now())
-    return jwt.encode({'iat': at - 60, 'exp': at + JWT_SECONDS, 'iss': str(app_id)}, pem, algorithm='RS256')
+    claims = {'iat': at - 60, 'exp': at + JWT_SECONDS, 'iss': str(app_id)}
+    try:
+        import jwt   # PyJWT with cryptography (the github-app extra)
+    except ImportError:
+        return openssl_jwt(pem, claims)
+    return jwt.encode(claims, pem, algorithm='RS256')
+
+
+def openssl_jwt(pem: str, claims: dict, run=None) -> str:
+    """`claims` as an RS256 JWT signed by `openssl dgst -sha256 -sign`, for a process with no PyJWT (0.58.0: a Cloud
+    Build step on Google's SDK image, a job image built without the github-app extra). The key goes to openssl in a
+    file only this user can read, inside a private temporary folder that is removed after; it is never on a command
+    line and never in an error. RuntimeError when there is no openssl or it cannot sign with the key."""
+    import base64
+    import json
+    import subprocess
+    import tempfile
+
+    def b64(raw: bytes) -> str:
+        return base64.urlsafe_b64encode(raw).rstrip(b'=').decode('ascii')
+    head = b64(json.dumps({'alg': 'RS256', 'typ': 'JWT'}, separators=(',', ':')).encode('utf-8'))
+    body = b64(json.dumps(claims, separators=(',', ':')).encode('utf-8'))
+    signing = f'{head}.{body}'.encode('ascii')
+    with tempfile.TemporaryDirectory() as folder:   # 0700 on POSIX
+        path = os.path.join(folder, 'app.pem')
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w', encoding='ascii', newline='\n') as f:
+            f.write(pem if pem.endswith('\n') else pem + '\n')
+        try:
+            done = (run or subprocess.run)(['openssl', 'dgst', '-sha256', '-sign', path], input=signing,
+                                           capture_output=True, timeout=20)
+        except FileNotFoundError:
+            raise RuntimeError('the App JWT cannot be signed here: neither PyJWT nor the openssl command is '
+                               'installed') from None
+        except subprocess.TimeoutExpired:
+            raise RuntimeError('the App JWT cannot be signed here: openssl did not answer in 20 s') from None
+    if done.returncode != 0 or not done.stdout:
+        raise RuntimeError(f'the App JWT cannot be signed here: openssl refused the key (exit {done.returncode})')
+    return f'{head}.{body}.{b64(done.stdout)}'
 
 
 def installation_id(app_token: str, owner: str, opener=None) -> int:

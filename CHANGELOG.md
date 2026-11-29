@@ -2,6 +2,15 @@
 
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change.
 
+## 0.58.0 - 2026-11-29 PT
+
+Additive; no host call site changes. **The GitHub App's signer works without PyJWT** (kit ticket #202; SMADPickleBot
+#2699 and #2697: a Cloud Build step on Google's SDK image and a job image built without the `github-app` extra could
+not write as the App). `github_app.app_jwt` signs with PyJWT when the process has it and otherwise through the new
+`github_app.openssl_jwt`, which runs `openssl dgst -sha256 -sign` (RS256) with the key in a file only this user can
+read, inside a private temporary folder removed after; the key is never on a command line or in an error. With
+neither PyJWT nor openssl, or a key openssl refuses, it raises `RuntimeError` saying which.
+
 ## 0.57.0 - 2026-11-28 PT
 
 Additive; no host call site changes. **An edit is a WhatsApp message type** (SMADPickleBot #2625: an edit made in a

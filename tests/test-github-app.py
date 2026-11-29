@@ -95,6 +95,53 @@ def test_mints_and_keeps():
     check('  minted again inside the last 5 minutes', A.token(env=ENV, opener=gh), 'ghs_minted2')
 
 
+def test_openssl_signs_without_pyjwt():
+    claims = {'iat': T0 - 60, 'exp': T0 + 540, 'iss': '5875015'}
+    signed = A.openssl_jwt(PEM, claims)
+    public = serialization.load_pem_private_key(PEM.encode(), None).public_key()
+    check('0.58.0: the openssl command signs a JWT that the key\'s public half verifies, with the same claims and RS256',
+          (jwt.decode(signed, public, algorithms=['RS256'], options={'verify_exp': False}), jwt.get_unverified_header(signed)['alg']),
+          (claims, 'RS256'))
+    kept = sys.modules.get('jwt')
+    sys.modules['jwt'] = None   # an import of jwt now raises ImportError, as on an image without the extra
+    try:
+        A._now = lambda: T0
+        without = A.app_jwt(PEM, '5875015')
+    finally:
+        sys.modules['jwt'] = kept
+    check('  app_jwt with no PyJWT signs by openssl: verified, issued 60 s back, 9 minutes long, the App its issuer',
+          jwt.decode(without, public, algorithms=['RS256'], options={'verify_exp': False}),
+          {'iat': T0 - 60, 'exp': T0 + A.JWT_SECONDS, 'iss': '5875015'})
+
+    def missing(*a, **k):
+        raise FileNotFoundError('openssl')
+
+    class Refused:
+        returncode, stdout, stderr = 1, b'', b'unable to load key'
+    said = []
+    for run in (missing, lambda *a, **k: Refused()):
+        try:
+            A.openssl_jwt(PEM, claims, run=run)
+            said.append('no error')
+        except RuntimeError as e:
+            said.append(str(e))
+    check('  no openssl, or a key it refuses: one error each that says which, with no key material in it',
+          ('neither PyJWT nor the openssl command' in said[0], 'openssl refused the key (exit 1)' in said[1],
+           any('PRIVATE KEY' in s or PEM[40:80] in s for s in said)), (True, True, False))
+    seen = []
+
+    def watching(args, **k):
+        seen.append((args, open(args[-1], encoding='ascii').read() == PEM))
+        return Refused()
+    try:
+        A.openssl_jwt(PEM, claims, run=watching)
+    except RuntimeError:
+        pass
+    check('  the key reaches openssl as a file path, never as an argument, and the file is gone after',
+          (seen[0][0][:4], seen[0][1], PEM in ' '.join(seen[0][0]), os.path.exists(seen[0][0][-1])),
+          (['openssl', 'dgst', '-sha256', '-sign'], True, False, False))
+
+
 def test_a_user_owner():
     A.forget()
     gh = GitHub(org=False)
