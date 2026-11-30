@@ -26,7 +26,8 @@ from .whatsapp_message import (
     create_poll,
     create_image,
     create_reaction,
-    create_edit
+    create_edit,
+    create_delete
 )
 
 logger = logging.getLogger(__name__)
@@ -269,6 +270,35 @@ def send_edit(
         ValueError: No message id or no words, before anything is published
     """
     wa_message = create_edit(chat_id, message_id, text, source, dry_run, correlation_id)
+    return publish_whatsapp_message(wa_message)
+
+
+def send_delete(
+    chat_id: str,
+    message_id: str,
+    source: str = None,
+    dry_run: bool = False,
+    correlation_id: str = None
+) -> str:
+    """
+    Take a message out of a chat for everyone (0.59.0): the sending account's own message, or anyone's in a group
+    it administers.
+
+    Args:
+        chat_id: Phone ID or Group ID the message is in
+        message_id: The WhatsApp id of the message to delete
+        source: Identifier for the sending service
+        dry_run: If True, log but don't actually send
+        correlation_id: Deterministic dedup key, one per message deleted: the sender drops a second message with the
+            same key. If None, a UUID is generated.
+
+    Returns:
+        Pub/Sub message ID
+
+    Raises:
+        ValueError: No message id, before anything is published
+    """
+    wa_message = create_delete(chat_id, message_id, source, dry_run, correlation_id)
     return publish_whatsapp_message(wa_message)
 
 

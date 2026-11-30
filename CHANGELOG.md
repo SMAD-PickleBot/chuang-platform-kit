@@ -2,6 +2,17 @@
 
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change.
 
+## 0.59.0 - 2026-11-29 PT
+
+Additive; no host call site changes. **A delete is a WhatsApp message type** (SMADPickleBot #2724: a report posted to
+a group by mistake had to be removed by a hand script, since the kit wrapped no delete). `greenapi.delete_message`
+calls GREEN-API's deleteMessage (`DELETE_METHOD`, `delete_payload`) and answers True on a 200: GREEN-API answers a
+delete with no body, so it reads the status alone, never the JSON `call_api` expects, and a True means the request
+was taken, not that WhatsApp removed the message (the instance's journal keeps listing it). `MessageType.DELETE` with
+`delete_of`, `whatsapp_message.create_delete` and `whatsapp_publisher.send_delete` carry one to a host's sender, as
+an edit travels. A sender on an older kit that builds `WhatsAppMessage` from a dict must be on 0.59.0 before a
+publisher sends one (`delete_of` is a new field).
+
 ## 0.58.0 - 2026-11-29 PT
 
 Additive; no host call site changes. **The GitHub App's signer works without PyJWT** (kit ticket #202; SMADPickleBot

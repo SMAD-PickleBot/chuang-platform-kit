@@ -19,6 +19,7 @@ class MessageType(str, Enum):
     IMAGE = "image"               # Send image with caption
     REACTION = "reaction"         # The sending account's reaction on a message ('' takes it off; 0.33.0)
     EDIT = "edit"                 # New words for a message the sending account sent itself (0.57.0)
+    DELETE = "delete"             # A message taken out of the chat for everyone (0.59.0)
 
 
 @dataclass
@@ -45,6 +46,8 @@ class WhatsAppMessage:
             replaces the account's last.
         edit_of: The WhatsApp id of the message whose words are changed (for EDIT type; `content` is the new
             words). Only a message the sending account sent itself, words only, within WhatsApp's 15 minutes.
+        delete_of: The WhatsApp id of the message taken out of the chat for everyone (for DELETE type; `content`
+            is not used). The sending account's own message, or anyone's in a group it administers.
     """
     message_type: MessageType
     recipient_id: str
@@ -61,6 +64,7 @@ class WhatsAppMessage:
     timestamp: Optional[str] = None
     reaction_to: Optional[str] = None
     edit_of: Optional[str] = None
+    delete_of: Optional[str] = None
 
     def to_dict(self) -> dict:
         """Convert to dictionary for JSON serialization."""
@@ -121,6 +125,10 @@ class WhatsAppMessage:
                 raise ValueError("edit_of (the message's WhatsApp id) is required for EDIT type")
             if not self.content:
                 raise ValueError("content (the new words) is required for EDIT type")
+
+        elif self.message_type == MessageType.DELETE:
+            if not self.delete_of:
+                raise ValueError("delete_of (the message's WhatsApp id) is required for DELETE type")
 
 
 # Convenience factory functions
@@ -256,6 +264,27 @@ def create_edit(
         recipient_id=chat_id,
         content=text or "",
         edit_of=message_id,
+        source=source,
+        dry_run=dry_run,
+        correlation_id=correlation_id
+    )
+
+
+def create_delete(
+    chat_id: str,
+    message_id: str,
+    source: str = None,
+    dry_run: bool = False,
+    correlation_id: str = None
+) -> WhatsAppMessage:
+    """Create the removal of a message from a chat for everyone (0.59.0): the message whose WhatsApp id is
+    `message_id` in `chat_id`, the sending account's own or, in a group it administers, anyone's. It carries no
+    words. correlation_id is the sender's dedup key: one per message deleted."""
+    return WhatsAppMessage(
+        message_type=MessageType.DELETE,
+        recipient_id=chat_id,
+        content="",
+        delete_of=message_id,
         source=source,
         dry_run=dry_run,
         correlation_id=correlation_id

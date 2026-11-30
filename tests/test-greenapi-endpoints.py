@@ -156,6 +156,26 @@ try:
             _refused.append('ValueError')
     check("  no message id, or no words (empty or blank), is a ValueError before anything is posted",
           (_refused, len(posts) - _before), (['ValueError'] * 5, 0))
+    plan['post'] = [Resp(200, None, '')]   # GREEN-API's own answer to a delete: 200 and no body
+    _deleted = G.delete_message(IID, FAKE_TOKEN, 'g@g.us', 'BAE550673B9C0497')
+    check("deleteMessage (0.59.0): chatId and idMessage, 10 s; a 200 with no body is True",
+          (_deleted, posts[-1][0].endswith('/deleteMessage/' + FAKE_TOKEN), posts[-1][1], posts[-1][2]),
+          (True, True, {'chatId': 'g@g.us', 'idMessage': 'BAE550673B9C0497'}, 10))
+    _errors = cap.levels().count('ERROR')
+    plan['post'] = [Resp(400, None, 'Validation failed'), requests.exceptions.ReadTimeout('slow')]
+    _refusals = (G.delete_message(IID, FAKE_TOKEN, 'g@g.us', 'BAE5'), G.delete_message(IID, FAKE_TOKEN, 'g@g.us', 'BAE5'))
+    check("  a refusal and a failed request are False, each one ERROR that names the method and never the token",
+          (_refusals, cap.levels().count('ERROR') - _errors, FAKE_TOKEN in cap.text(), G.delete_payload('g@g.us', 'BAE5'),
+           G.DELETE_METHOD),
+          ((False, False), 2, False, {'chatId': 'g@g.us', 'idMessage': 'BAE5'}, 'deleteMessage'))
+    _refused, _before = [], len(posts)
+    for _mid in ('', None):
+        try:
+            G.delete_message(IID, FAKE_TOKEN, 'g@g.us', _mid)
+            _refused.append('sent')
+        except ValueError:
+            _refused.append('ValueError')
+    check("  no message id is a ValueError before anything is posted", (_refused, len(posts) - _before), (['ValueError'] * 2, 0))
     G.remove_group_participant(IID, FAKE_TOKEN, 'g@g.us', '1@c.us')
     check("removeGroupParticipant: groupId and participantChatId",
           posts[-1][1], {'groupId': 'g@g.us', 'participantChatId': '1@c.us'})

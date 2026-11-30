@@ -398,3 +398,39 @@ def edit_message(instance_id: str, api_token: str, chat_id: str, message_id: str
     if not message_id or not (text or '').strip():
         raise ValueError("an edit needs the id of the message it changes and its new words")
     return call_api(instance_id, api_token, EDIT_METHOD, edit_payload(chat_id, message_id, text), timeout=timeout)
+
+
+DELETE_METHOD = "deleteMessage"
+
+
+def delete_payload(chat_id: str, message_id: str) -> dict:
+    """The body of GREEN-API's deleteMessage (0.59.0): the message `message_id` in `chat_id`, deleted for everyone.
+    For a host that posts through `post` itself (its own status handling); `delete_message` is the call."""
+    return {"chatId": chat_id, "idMessage": message_id}
+
+
+def delete_message(instance_id: str, api_token: str, chat_id: str, message_id: str,
+                   timeout: int = REQUEST_TIMEOUT) -> bool:
+    """Delete a message from a chat for everyone (GREEN-API deleteMessage, 0.59.0): one the instance sent itself,
+    or, in a group the instance administers, anyone's. WhatsApp decides how long after its sending a message can
+    still be deleted for everyone. GREEN-API answers 200 with no body (measured 11/29/26), so this reads the status
+    alone and never the JSON `call_api` expects. True means GREEN-API took the request, not that WhatsApp removed
+    the message: the instance's own journal (getChatHistory) keeps listing it.
+
+    Returns:
+        True on a 200, False on any other answer or a failed request (an ERROR line naming the method, never the URL)
+
+    Raises:
+        ValueError: no `message_id`, before anything is sent
+    """
+    if not message_id:
+        raise ValueError("a delete needs the id of the message it removes")
+    try:
+        resp = post(instance_id, api_token, DELETE_METHOD, delete_payload(chat_id, message_id), timeout)
+    except Exception as e:
+        logger.error(f"Error calling {DELETE_METHOD}: {e}")
+        return False
+    if resp.status_code == 200:
+        return True
+    logger.error(f"{DELETE_METHOD} returned {resp.status_code}: {(resp.text or '').strip()[:300]}")
+    return False

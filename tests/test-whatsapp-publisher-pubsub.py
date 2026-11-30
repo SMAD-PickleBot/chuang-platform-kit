@@ -130,6 +130,12 @@ try:
            WM.WhatsAppMessage.from_json(json.dumps(body)).message_type),
           ('edit', '120363000000@g.us', 'BAE550673B9C0497', 'Ann (Picklebot chat): see you at 7',
            'group-edit:chat-edit-m1-1', WM.MessageType.EDIT))
+    WP.send_delete('120363000000@g.us', 'BAE550673B9C0497', source='post-game', correlation_id='group-delete:g181-1')
+    _, body, attrs = published[-1][:3]
+    check("a delete (0.59.0): the message's WhatsApp id, no words, its correlation_id kept",
+          (attrs['message_type'], body['recipient_id'], body['delete_of'], body['content'], attrs['correlation_id'],
+           WM.WhatsAppMessage.from_json(json.dumps(body)).message_type),
+          ('delete', '120363000000@g.us', 'BAE550673B9C0497', '', 'group-delete:g181-1', WM.MessageType.DELETE))
     msg = WM.create_dm('1@c.us', 'raw', correlation_id='raw-1')
     msg.timestamp = '2026-01-01T00:00:00'
     WP.publish_raw(msg)
@@ -159,6 +165,8 @@ try:
           "edit_of (the message's WhatsApp id) is required for EDIT type")
     check("an edit with no words", refused(lambda: WP.send_edit('g@g.us', 'BAE5', '')),
           'content (the new words) is required for EDIT type')
+    check("a delete with no message id", refused(lambda: WP.send_delete('g@g.us', '')),
+          "delete_of (the message's WhatsApp id) is required for DELETE type")
     check("  none of them published", len(published), n)
 finally:
     WP.datetime = _keep_dt
