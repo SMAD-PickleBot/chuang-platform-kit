@@ -1586,6 +1586,7 @@ def sweep(cfg=None, gh=None, store=None, mail=None, now=None, dry=False, out=pri
             lines += [said(ln) for ln in _tickets.card_order_keep(gh.run, cfg, dry)]
         if train:
             lines += warming_sweep(cfg, gh, store, now, warming, dry)   # 0.14.0: a Dock card stuck Warming
+        lines += shipped_sweep(cfg, gh, now, dry)   # SMADPickleBot #2870: the ship column kept to its last week
         lines += wrecked_sweep(cfg, gh, store, now, wrecked, dry)   # 0.20.0: the failed column kept for failures
         lines += unplaced_sweep(cfg, gh, unplaced, dry)   # 0.38.0: a card with no column is in no other read
         # 0.40.0 (SMADPickleBot #2066): an owner with a card to work and nothing being built is told to start one, every
@@ -1770,6 +1771,23 @@ def wrecked_sweep(cfg: dict, gh, store, now: datetime, letters: dict, dry: bool 
 
 
 UNPLACED_FILTER = 'no:status is:issue'
+
+
+def shipped_sweep(cfg: dict, gh, now=None, dry: bool = False) -> list:
+    """The ship column kept to its last moves.SHIPPED_KEEP_DAYS (SMADPickleBot #2870: it had grown to 1,843 cards and
+    GitHub's board drew it out of order): moves.shipped_keep through the sweep's own client, one line when it archived
+    any, a WARNING line when GitHub refused (the next sweep tries again), [] when nothing was old enough."""
+    from . import moves
+    if not (cfg.get('stages') or {}).get('shipping'):
+        return []
+    try:
+        gone = moves.shipped_keep(gh.run.graphql, cfg, now=now, dry=dry)
+    except Exception as e:   # noqa: BLE001 - a refusal is said, and the next sweep tries again
+        return [f'WARNING: scrum: the ship column was not trimmed: {str(e)[:160]}']
+    if not gone:
+        return []
+    return [f"scrum: {len(gone)} shipped card(s) older than {moves.SHIPPED_KEEP_DAYS} days archived"
+            f"{' (dry run)' if dry else ''}: #{gone[0]} to #{gone[-1]}"]
 
 
 def unplaced_sweep(cfg: dict, gh, letters: dict, dry: bool = False) -> list:

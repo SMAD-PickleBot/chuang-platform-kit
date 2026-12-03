@@ -841,6 +841,63 @@ def to_unplanned(item: str, token: str, cfg: dict = None, opener=None) -> None:
         raise RuntimeError('GitHub archived no item')
 
 
+SHIPPED_KEEP_DAYS = 7    # the ship column's window (SMADPickleBot #2870): about 250 cards at ~35 a day; 14 left ~620
+SHIPPED_PAGE = ('query($p: ID!, $q: String!, $a: String) { node(id: $p) { ... on ProjectV2 { items(first: 100, '
+                'after: $a, query: $q) { pageInfo { hasNextPage endCursor } nodes { id content { ... on Issue '
+                '{ number state closedAt } } } } } } }')
+ARCHIVE_BATCH = 10   # 25 aliased archives a request ran past the client's timeout (URLError) on 12/3/26
+
+
+def archive_shipped(token: str, cfg: dict = None, opener=None, days: int = SHIPPED_KEEP_DAYS, now=None,
+                    dry: bool = False) -> list:
+    """shipped_keep with this module's token-based GraphQL call (a host with a token, not a sweep's client)."""
+    return shipped_keep(lambda q, v: _graphql(q, v, token, opener), cfg or board(), days=days, now=now, dry=dry)
+
+
+def shipped_keep(graphql, cfg: dict, days: int = SHIPPED_KEEP_DAYS, now=None, dry: bool = False) -> list:
+    """The ship column kept to its last `days` (SMADPickleBot #2870; Gene, 12/3/26 2:08 PM PT: the column had grown to
+    1,843 cards, every ticket ever shipped, and GitHub's board drew it out of order, its label card mid-column under a
+    gap of unloaded cards). Every issue card in the `shipping` column whose issue closed more than `days` ago is
+    archived, ARCHIVE_BATCH aliased writes a request (tickets.ARCHIVE_MUTATION); a draft (the label card, the ship card)
+    and an open issue are never touched. Reversible: the board's Archived items restore one, and `restore` does on a
+    reopen. `graphql(query, variables)` answers a call's data (the sweep's client, or archive_shipped's). The archived
+    issue numbers, oldest first; `dry` reads and archives nothing. RuntimeError when a page or a write is refused."""
+    import datetime as _dt
+    from .tickets import ARCHIVE_MUTATION
+    col = (cfg.get('stages') or {}).get('shipping') or ''
+    if not col:
+        return []
+    cut = (now or _dt.datetime.now(_dt.timezone.utc)) - _dt.timedelta(days=days)   # utc-ok: against closedAt instants
+    old, after = [], None
+    while True:
+        got = graphql(SHIPPED_PAGE, {'p': cfg['id'], 'q': f'status:"{col}" is:issue', 'a': after})
+        if got is None:
+            raise RuntimeError(f'the {col} column could not be read')
+        items = (got.get('node') or {}).get('items') or {}
+        for n in items.get('nodes') or []:
+            c = (n or {}).get('content') or {}
+            closed = c.get('closedAt')
+            if not c.get('number') or str(c.get('state') or '').upper() != 'CLOSED' or not closed:
+                continue
+            if _dt.datetime.fromisoformat(closed.replace('Z', '+00:00')) < cut:
+                old.append((closed, c['number'], n['id']))
+        page = items.get('pageInfo') or {}
+        if not page.get('hasNextPage'):
+            break
+        after = page.get('endCursor')
+    old.sort()
+    if dry:
+        return [num for _, num, _ in old]
+    body = ARCHIVE_MUTATION.split('{', 1)[1].rsplit('}', 1)[0].strip()   # archiveProjectV2Item(...) { item { id } }
+    for i in range(0, len(old), ARCHIVE_BATCH):
+        chunk = old[i:i + ARCHIVE_BATCH]
+        doc = 'mutation($p: ID!, ' + ', '.join(f'$i{k}: ID!' for k in range(len(chunk))) + ') { ' + ' '.join(
+            f'a{k}: ' + body.replace('$i', f'$i{k}') for k in range(len(chunk))) + ' }'
+        if graphql(doc, {'p': cfg['id'], **{f'i{k}': item for k, (_, _, item) in enumerate(chunk)}}) is None:
+            raise RuntimeError(f'GitHub archived none of {len(chunk)} cards after {i} were archived')
+    return [num for _, num, _ in old]
+
+
 def restore(number: int, token: str, cfg: dict = None, opener=None) -> str:
     """A reopened ticket's card back on the board: its item by item_for, which answers the card GitHub keeps even
     archived and never adds an issue off the board (the issue's own projects first, as closed_card reads them), then

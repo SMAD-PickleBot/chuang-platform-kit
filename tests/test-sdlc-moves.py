@@ -517,6 +517,88 @@ def test_a_tenant_lays_its_own_names_over_the_hosts():
             pass
 
 
+def _shipped_board(pages):
+    """A fake GraphQL call for shipped_keep: `pages` answered in turn for the column reads, every write kept."""
+    import itertools
+    calls, writes, it = [], [], itertools.chain(pages, itertools.repeat(None))
+
+    def graphql(query, variables):
+        calls.append((query, variables))
+        if query.startswith('mutation'):
+            writes.append(variables)
+            return {f'a{k}': {'item': {'id': 'x'}} for k in range(len(variables) - 1)}
+        return next(it)
+    return graphql, calls, writes
+
+
+def _page(nodes, more=False, cursor='c1'):
+    return {'node': {'items': {'pageInfo': {'hasNextPage': more, 'endCursor': cursor}, 'nodes': nodes}}}
+
+
+def _shipped(item, num, closed, state='CLOSED'):
+    return {'id': item, 'content': {'number': num, 'state': state, 'closedAt': closed}}
+
+
+def test_the_ship_column_keeps_its_last_week_and_archives_the_rest():
+    """SMADPickleBot #2870, the positive case: a card closed 10 days ago is archived, one closed yesterday is kept, an
+    open issue and a draft (no number) are never touched, across two pages, oldest first, in one batched write."""
+    import datetime as dt
+    now = dt.datetime(2026, 12, 3, 22, 0, tzinfo=dt.timezone.utc)   # utc-ok: GitHub's closedAt instants are UTC
+    graphql, calls, writes = _shipped_board([
+        _page([_shipped('I1', 101, '2026-11-23T10:00:00Z'), _shipped('I2', 102, '2026-12-02T10:00:00Z'),
+               {'id': 'D1', 'content': {}}], more=True),
+        _page([_shipped('I3', 103, '2026-11-20T10:00:00Z'), _shipped('I4', 104, None, state='OPEN')])])
+    gone = M.shipped_keep(graphql, CFG, days=7, now=now)
+    assert gone == [103, 101]
+    assert calls[0][1]['q'] == 'status:"Ship" is:issue' and calls[1][1]['a'] == 'c1'
+    assert writes == [{'p': 'PVT_1', 'i0': 'I3', 'i1': 'I1'}]
+    assert 'a0: archiveProjectV2Item' in calls[-1][0] and '$i1: ID!' in calls[-1][0]
+
+
+def test_shipped_keep_batches_its_writes_and_a_dry_run_writes_nothing():
+    """ARCHIVE_BATCH cards a write; `dry` answers the same numbers and archives none; no ship column, nothing read."""
+    import datetime as dt
+    now = dt.datetime(2026, 12, 3, tzinfo=dt.timezone.utc)   # utc-ok: GitHub's closedAt instants are UTC
+    many = [_shipped(f'I{n}', n, '2026-10-01T00:00:00Z') for n in range(1, M.ARCHIVE_BATCH + 4)]
+    graphql, _calls, writes = _shipped_board([_page(many)])
+    assert len(M.shipped_keep(graphql, CFG, now=now)) == M.ARCHIVE_BATCH + 3
+    assert [len(w) - 1 for w in writes] == [M.ARCHIVE_BATCH, 3]
+    graphql, _calls, writes = _shipped_board([_page(many)])
+    assert len(M.shipped_keep(graphql, CFG, now=now, dry=True)) == M.ARCHIVE_BATCH + 3 and writes == []
+    graphql, calls, _writes = _shipped_board([])
+    assert M.shipped_keep(graphql, dict(CFG, stages={'backlog': 'Backlog'}), now=now) == [] and calls == []
+
+
+def test_a_refused_read_or_write_is_an_error_never_a_silent_success():
+    """A page GitHub does not answer, or a write it refuses, raises; nothing is reported archived."""
+    import datetime as dt
+    now = dt.datetime(2026, 12, 3, tzinfo=dt.timezone.utc)   # utc-ok: GitHub's closedAt instants are UTC
+    with raises(RuntimeError, match='could not be read'):
+        M.shipped_keep(lambda q, v: None, CFG, now=now)
+
+    def refuses_writes(query, variables):
+        return None if query.startswith('mutation') else _page([_shipped('I1', 1, '2026-10-01T00:00:00Z')])
+    with raises(RuntimeError, match='archived none'):
+        M.shipped_keep(refuses_writes, CFG, now=now)
+
+
+def test_the_sweep_trims_the_ship_column_and_says_so():
+    """scrum.shipped_sweep through the sweep's own client: one line naming the range, a WARNING when GitHub refuses."""
+    from chuang_sdlc import scrum
+    import datetime as dt
+    now = dt.datetime(2026, 12, 3, tzinfo=dt.timezone.utc)   # utc-ok: GitHub's closedAt instants are UTC
+
+    class Gh:
+        def __init__(self, graphql):
+            self.run = type('Run', (), {'graphql': staticmethod(graphql)})()
+    graphql, _calls, _writes = _shipped_board([_page([_shipped('I1', 7, '2026-10-01T00:00:00Z')])])
+    said = scrum.shipped_sweep(CFG, Gh(graphql), now)
+    assert said == [f'scrum: 1 shipped card(s) older than {M.SHIPPED_KEEP_DAYS} days archived: #7 to #7']
+    assert scrum.shipped_sweep(CFG, Gh(lambda q, v: None), now)[0].startswith('WARNING: scrum: the ship column was not trimmed')
+    graphql, _calls, _writes = _shipped_board([_page([])])
+    assert scrum.shipped_sweep(CFG, Gh(graphql), now) == []
+
+
 if __name__ == '__main__':
     FAILURES = []
     for name, fn in list(globals().items()):   # in the file's order: the positive case first

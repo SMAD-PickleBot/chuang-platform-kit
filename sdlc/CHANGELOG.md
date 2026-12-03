@@ -3,6 +3,16 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.75.0 - 2026-12-03 PT
+
+Additive; no host call site changes. **The ship column keeps its last week** (SMADPickleBot #2870; Gene, 12/3/26 2:08
+PM PT: the column's label card drawn mid-column under a huge gap). The column had grown to 1,843 cards, every ticket
+ever shipped, and GitHub's board drew it out of order; the API's own order had the label card first. `moves.shipped_keep`
+archives every issue card in the `shipping` column whose issue closed more than `SHIPPED_KEEP_DAYS` (7) ago, in
+batches of `ARCHIVE_BATCH` aliased writes, never a draft or an open issue (reversible: Archived items, and `restore` on
+a reopen); `moves.archive_shipped` is it with a token, and the scrum sweep runs it every full pass (`scrum.shipped_sweep`,
+a WARNING line when GitHub refuses, the next pass trying again). 1,594 cards were archived once on SMAD's board.
+
 ## 0.74.1 - 2026-11-28 PT
 
 - An empty Shipyard says it is empty again: 0.74.0 added the duty record's line to the sweep's own lines, so a sweep
