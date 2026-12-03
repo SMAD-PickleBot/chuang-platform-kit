@@ -49,6 +49,16 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `messages(model, messages, system=, max_tokens=, api_key=, timeout=, headers=, extra=, usage=, post=, env=)` | One Messages call: {'text': the text blocks joined, 'body': the response, 'stop_reason', 'model': the one that answered (the body's own, so a server-side fallback names what ran)}. `headers` are added to the request's (a beta header), `extra` to the payload (… |
 | `ask(prompt, model, system=, **kw)` | `messages` with one user turn. |
 
+## `apns`: Apple Push Notification service, token-based: the ES256 bearer an APNs auth key (.p8) signs, and on…
+
+| Name | Purpose |
+|---|---|
+| `class Refused` | A push that could not be made at all (no connection, a timeout, no HTTP/2 transport): the error's name alone. |
+| `token(key, key_id, team_id, now=)` | APNs' bearer: an ES256 JWT signed with the auth key's .p8, `iss` the team id and `iat` now, the key id in its header. APNs takes it for an hour; a host keeps one for TOKEN_SECONDS and signs a new one after. |
+| `live_activity_end(now=, dismissal=, content_state=)` | The payload that ends a Live Activity: `event` end at `now` (epoch seconds), gone from the lock screen at `dismissal` (now when not given), with the activity's final `content_state` when the app's attributes want one. |
+| `headers(bearer, topic, push_type, priority=, expiration=)` | The request's headers: the bearer, the topic (a Live Activity's is `<bundle id>.push-type.liveactivity`), the push type, the priority (10 at once, 5 when the device chooses) and the expiration (0: one try, never stored). |
+| `send(device_token, payload, bearer, topic, push_type, priority=, host=, post=, timeout=)` | One push to one device token: {status, reason, gone}. 200 is delivered to APNs ({reason: ''}); any other status carries Apple's own `reason`, and `gone` is true when the token can never be taken again (410, or a reason in GONE_REASONS). Refused, with the erro… |
+
 ## `app_store_connect`: App Store Connect's API, one client for every project (SMAD PickleBot #570, out of its picklebot_co…
 
 | Name | Purpose |

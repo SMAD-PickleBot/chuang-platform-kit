@@ -2,6 +2,16 @@
 
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change.
 
+## 0.60.0 - 2026-12-03 PT
+
+Additive; no host call site changes. **`apns`, Apple's push service spoken directly** (SMADPickleBot #2841: a game
+day's Live Activity stayed on the lock screen after its game, and only a push ends it from the server; Expo's push
+service sends no Live Activity push). `token(key, key_id, team_id)` signs APNs' ES256 bearer with an auth key's .p8,
+`live_activity_end()` is the payload that ends an activity, and `send(device_token, payload, bearer, topic, push_type)`
+makes one HTTP/2 POST and answers {status, reason, gone}, `gone` for a token APNs will never take again (410,
+BadDeviceToken, Unregistered, ExpiredToken). The extra is `apns` (PyJWT with cryptography, httpx with h2). Proved
+against APNs itself with a made-up bearer: 403 InvalidProviderToken over HTTP/2.
+
 ## 0.59.0 - 2026-11-29 PT
 
 Additive; no host call site changes. **A delete is a WhatsApp message type** (SMADPickleBot #2724: a report posted to
