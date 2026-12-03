@@ -98,6 +98,13 @@ test('an image carries its caption and the downloadUrl the host stored it at', (
   assert.equal(hook.messageData.fileMessageData.downloadUrl, 'http://gw/media/M1');
 });
 
+test("a delete for everyone (a REVOKE) is GREEN-API's deletedMessage naming the deleted message", () => {
+  const hook = S.webhookFor(incoming({ protocolMessage: { type: 0, key: { id: 'GONE1', remoteJid: GROUP } } }),
+    { instance: '7105', wid: ME });
+  assert.equal(hook.typeWebhook, 'incomingMessageReceived');
+  assert.deepEqual(hook.messageData, { typeMessage: 'deletedMessage', deletedMessageData: { stanzaId: 'GONE1' } });
+});
+
 test('a protocol or key message is no webhook (GREEN-API reports none)', () => {
   assert.equal(S.webhookFor(incoming({ protocolMessage: { type: 3 } }), { instance: '7105', wid: ME }), null);
   assert.equal(S.webhookFor(incoming(null), { instance: '7105', wid: ME }), null);

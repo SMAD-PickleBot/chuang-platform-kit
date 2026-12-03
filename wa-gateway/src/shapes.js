@@ -141,7 +141,15 @@ function messageData(body, media = {}) {
     const text = edited.conversation || edited.extendedTextMessage?.text || '';
     return { typeMessage: 'editedMessage', editedMessageData: { textMessage: text, stanzaId: p.key?.id || '' } };
   }
-  if (m.protocolMessage) return null;   // a delete, a key share, history sync: not a message GREEN-API reports
+  // A delete for everyone is a protocol message of type REVOKE (0), naming the deleted message's key: GREEN-API's
+  // deletedMessage (SMADPickleBot #2873). Any other protocol message (a key share, a history sync) it never reports.
+  if (m.protocolMessage) {
+    const p = m.protocolMessage;
+    if ((p.type === 0 || p.type === 'REVOKE') && p.key?.id) {
+      return { typeMessage: 'deletedMessage', deletedMessageData: { stanzaId: p.key.id } };
+    }
+    return null;
+  }
   const ctx = (m.extendedTextMessage || m.imageMessage || m.videoMessage || m.documentMessage || m.audioMessage
     || m.stickerMessage || {}).contextInfo;
   const quoted = ctx?.stanzaId ? quotedFrom(ctx) : null;
