@@ -1,0 +1,109 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const S = require('../src/shapes');
+
+const GROUP = '120363000000000000@g.us';
+const ME = '15550001111:28@s.whatsapp.net';
+
+test('the positive case: sendMessage is a send of its words to the chat', () => {
+  assert.deepEqual(S.METHODS.sendMessage({ chatId: '15550002222@c.us', message: 'hi' }),
+    { op: 'send', jid: '15550002222@s.whatsapp.net', content: { text: 'hi' }, quoted: null });
+});
+
+test('ids: a group id stays, @c.us becomes @s.whatsapp.net and back, a device suffix is dropped', () => {
+  assert.equal(S.toJid(GROUP), GROUP);
+  assert.equal(S.toJid('15550002222'), '15550002222@s.whatsapp.net');
+  assert.equal(S.toChatId(ME), '15550001111@c.us');
+  assert.throws(() => S.toJid(''), /chatId is required/);
+  assert.throws(() => S.toJid('nonsense'), /not a chat id/);
+});
+
+test('refusals happen before anything is sent: empty words, a missing id, a one-option poll', () => {
+  assert.throws(() => S.METHODS.sendMessage({ chatId: GROUP, message: '  ' }), /message is required/);
+  assert.throws(() => S.METHODS.sendReaction({ chatId: GROUP }), /idMessage is required/);
+  assert.throws(() => S.METHODS.sendPoll({ chatId: GROUP, message: 'q', options: [{ optionName: 'a' }] }), /two options/);
+});
+
+test('reaction, edit and delete carry the id; an empty reaction takes it off', () => {
+  assert.deepEqual(S.METHODS.sendReaction({ chatId: GROUP, idMessage: 'X', reaction: '' }),
+    { op: 'react', jid: GROUP, id: 'X', text: '' });
+  assert.equal(S.METHODS.editMessage({ chatId: GROUP, idMessage: 'X', message: 'new' }).text, 'new');
+  assert.deepEqual(S.METHODS.deleteMessage({ chatId: GROUP, idMessage: 'X' }), { op: 'delete', jid: GROUP, id: 'X' });
+});
+
+test('a file by url is an image when its name says so, else a document', () => {
+  assert.ok(S.METHODS.sendFileByUrl({ chatId: GROUP, urlFile: 'https://x/a.png', fileName: 'a.png' }).content.image);
+  assert.ok(S.METHODS.sendFileByUrl({ chatId: GROUP, urlFile: 'https://x/a.pdf', fileName: 'a.pdf' }).content.document);
+});
+
+test("getGroupData's answer: participants with GREEN-API's admin flags and the description", () => {
+  const got = S.groupData({ id: GROUP, subject: 'S', desc: 'D', owner: ME, participants: [
+    { id: '15550002222@s.whatsapp.net', admin: 'superadmin' }, { id: '15550003333@s.whatsapp.net', admin: null }] });
+  assert.equal(got.description, 'D');
+  assert.deepEqual(got.participants, [
+    { id: '15550002222@c.us', isAdmin: true, isSuperAdmin: true },
+    { id: '15550003333@c.us', isAdmin: false, isSuperAdmin: false }]);
+});
+
+const incoming = (message, extra = {}) => ({
+  key: { remoteJid: GROUP, id: 'M1', fromMe: false, participant: '15550002222@s.whatsapp.net' },
+  messageTimestamp: 1796334000, pushName: 'Pat', message, ...extra,
+});
+
+test('incoming: a plain text is incomingMessageReceived textMessage with sender and chat', () => {
+  const hook = S.webhookFor(incoming({ conversation: 'In!' }), { instance: '7105', wid: ME });
+  assert.equal(hook.typeWebhook, 'incomingMessageReceived');
+  assert.equal(hook.idMessage, 'M1');
+  assert.deepEqual(hook.senderData, { chatId: GROUP, chatName: '', sender: '15550002222@c.us', senderName: 'Pat', senderContactName: '' });
+  assert.deepEqual(hook.messageData, { typeMessage: 'textMessage', textMessageData: { textMessage: 'In!' } });
+});
+
+test('incoming: a reply is quotedMessage with the stanza id it answers', () => {
+  const hook = S.webhookFor(incoming({ extendedTextMessage: { text: 'me too', contextInfo: {
+    stanzaId: 'Q1', participant: '15550003333@s.whatsapp.net', quotedMessage: { conversation: 'who is in?' } } } }),
+  { instance: '7105', wid: ME });
+  assert.equal(hook.messageData.typeMessage, 'quotedMessage');
+  assert.equal(hook.messageData.quotedMessage.stanzaId, 'Q1');
+  assert.equal(hook.messageData.quotedMessage.textMessage, 'who is in?');
+});
+
+test('incoming: a reaction names the message it is on', () => {
+  const hook = S.webhookFor(incoming({ reactionMessage: { text: '👍', key: { id: 'Q2', remoteJid: GROUP, participant: ME } } }),
+    { instance: '7105', wid: ME });
+  assert.equal(hook.messageData.typeMessage, 'reactionMessage');
+  assert.equal(hook.messageData.extendedTextMessageData.text, '👍');
+  assert.equal(hook.messageData.quotedMessage.stanzaId, 'Q2');
+});
+
+test('incoming: an edit is the editedMessage webhook with the new words and the edited id', () => {
+  const hook = S.webhookFor(incoming({ protocolMessage: { key: { id: 'E1' }, editedMessage: { conversation: 'fixed' } } }),
+    { instance: '7105', wid: ME });
+  assert.equal(hook.typeWebhook, 'editedMessage');
+  assert.deepEqual(hook.messageData.editedMessageData, { textMessage: 'fixed', stanzaId: 'E1' });
+});
+
+test("this account's own post: from the phone outgoingMessageReceived, from the gateway outgoingAPIMessageReceived", () => {
+  const own = incoming({ conversation: 'x' }, { key: { remoteJid: GROUP, id: 'O1', fromMe: true } });
+  assert.equal(S.webhookFor(own, { instance: '7105', wid: ME }).typeWebhook, 'outgoingMessageReceived');
+  assert.equal(S.webhookFor(own, { instance: '7105', wid: ME, sentByGateway: true }).typeWebhook, 'outgoingAPIMessageReceived');
+  assert.equal(S.webhookFor(own, { instance: '7105', wid: ME }).senderData.sender, '15550001111@c.us');
+});
+
+test('an image carries its caption and the downloadUrl the host stored it at', () => {
+  const hook = S.webhookFor(incoming({ imageMessage: { caption: 'court 2', mimetype: 'image/jpeg' } }),
+    { instance: '7105', wid: ME, media: { downloadUrl: 'http://gw/media/M1' } });
+  assert.equal(hook.messageData.typeMessage, 'imageMessage');
+  assert.equal(hook.messageData.fileMessageData.caption, 'court 2');
+  assert.equal(hook.messageData.fileMessageData.downloadUrl, 'http://gw/media/M1');
+});
+
+test('a protocol or key message is no webhook (GREEN-API reports none)', () => {
+  assert.equal(S.webhookFor(incoming({ protocolMessage: { type: 3 } }), { instance: '7105', wid: ME }), null);
+  assert.equal(S.webhookFor(incoming(null), { instance: '7105', wid: ME }), null);
+});
+
+test('state: open is authorized, anything else is not', () => {
+  assert.equal(S.stateWebhook('open', { instance: '7105', wid: ME }).stateInstance, 'authorized');
+  assert.equal(S.stateWord('close'), 'notAuthorized');
+});

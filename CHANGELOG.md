@@ -2,6 +2,16 @@
 
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change.
 
+## wa-gateway 0.1.0 - 2026-12-03 PT
+
+New, beside the Python package; no host call site changes. **A self-hosted WhatsApp gateway** (`wa-gateway/`, Node,
+SMADPickleBot #2867: off the hosted GREEN-API, for its fee and because every message passed through a third party):
+GREEN-API's REST paths, bodies and answers over Baileys (pinned 6.7.24), linked as one device of the host's own
+number, and incoming messages posted to the host's webhook in GREEN-API's webhook JSON. A host on `greenapi` swaps by
+`GREENAPI_API_URL` alone. Proved 12/3/26 against a live account: the unchanged `greenapi.get_state_instance`,
+`get_group_data`, `send_message`, `send_reaction` and `delete_message` through it, and an incoming group message read
+back in 2 s. Its suite (`npm test`, 21 cases) runs in CI as the `wa-gateway` job. Not a Python release: no tag.
+
 ## 0.60.0 - 2026-12-03 PT
 
 Additive; no host call site changes. **`apns`, Apple's push service spoken directly** (SMADPickleBot #2841: a game

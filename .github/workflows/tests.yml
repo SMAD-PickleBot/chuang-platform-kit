@@ -45,3 +45,21 @@ jobs:
 
       - name: Run the suites
         run: python -m pytest -n auto
+
+  # The WhatsApp gateway (wa-gateway/, Node): its shapes and its HTTP side against a fake socket.
+  wa-gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install
+        working-directory: wa-gateway
+        run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Test
+        working-directory: wa-gateway
+        run: npm test
