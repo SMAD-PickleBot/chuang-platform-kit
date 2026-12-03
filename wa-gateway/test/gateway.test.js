@@ -52,6 +52,15 @@ test('a wrong token or instance is refused, 401, and nothing is sent', async () 
   assert.equal(sent.length, before);
 });
 
+test('with no instance configured any instance id is taken, the token still checked', async () => {
+  const kept = gw.CONF.instance;
+  gw.CONF.instance = '';
+  try {
+    assert.equal((await call('getStateInstance', null, { verb: 'GET', instance: '42' })).status, 200);
+    assert.equal((await call('getStateInstance', null, { verb: 'GET', instance: '42', token: 'nope' })).status, 401);
+  } finally { gw.CONF.instance = kept; }
+});
+
 test('an unsupported method is 501 and a bad body 400', async () => {
   assert.equal((await call('setProfilePicture', {})).status, 501);
   assert.equal((await call('sendMessage', { chatId: GROUP })).status, 400);

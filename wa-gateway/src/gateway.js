@@ -3,7 +3,7 @@
 // `greenapi` module points GREENAPI_API_URL here and changes nothing else (README.md).
 //
 // Configuration, all from the environment (nothing project-specific in code):
-//   WA_GATEWAY_INSTANCE       the instance id callers put in the path (`/waInstance<id>/...`)
+//   WA_GATEWAY_INSTANCE       the instance id callers put in the path (`/waInstance<id>/...`); unset, any id is taken
 //   WA_GATEWAY_TOKEN          the token callers put in the path; a request with another is refused, 401
 //   WA_GATEWAY_PORT           default 8790; WA_GATEWAY_BIND default 127.0.0.1 (a host that must reach it from a
 //                             container binds 0.0.0.0 on a private network, never a public address)
@@ -226,7 +226,10 @@ async function handle(req, res) {
   const m = PATH.exec(req.url || '');
   if (!m) return send(res, 404, { message: 'not a GREEN-API path' });
   const [, instance, method, token, query] = m;
-  if (instance !== CONF.instance || token !== CONF.token) return send(res, 401, { message: 'wrong instance or token' });
+  // The token is the secret; the instance id is a name, checked only when one is configured.
+  if ((CONF.instance && instance !== CONF.instance) || token !== CONF.token) {
+    return send(res, 401, { message: 'wrong instance or token' });
+  }
   const make = shapes.METHODS[method];
   if (!make) return send(res, 501, { message: `${method} is not supported by this gateway` });
   let body = {};
@@ -248,8 +251,8 @@ async function handle(req, res) {
 }
 
 if (require.main === module) {
-  if (!CONF.instance || !CONF.token) {
-    console.error('WA_GATEWAY_INSTANCE and WA_GATEWAY_TOKEN are required');
+  if (!CONF.token) {
+    console.error('WA_GATEWAY_TOKEN is required');
     process.exit(2);
   }
   http.createServer((req, res) => handle(req, res).catch((e) => send(res, 500, { message: e.message })))
