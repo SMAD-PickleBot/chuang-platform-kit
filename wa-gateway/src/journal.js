@@ -1,12 +1,11 @@
 // What GREEN-API keeps on its servers and Baileys keeps nowhere: the recent messages (for a reaction, an edit or a
-// delete to name its message by id alone, for a resend request, and for the journal and history methods) and the
-// contacts. One JSON file, written at most every few seconds; kept KEEP_DAYS days.
+// delete to name its message by id alone, for quoting it in a reply and for a resend request) and the contacts. One JSON file, written at most every few seconds; kept KEEP_DAYS days.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const shapes = require('./shapes');
 
-const KEEP_DAYS = 8;          // the journals answer up to a week back
+const KEEP_DAYS = 8;          // a week's reactions, edits and deletes name messages from up to a week back
 const SAVE_EVERY_MS = 3000;
 
 class Journal {
@@ -71,20 +70,6 @@ class Journal {
   }
 
   contact(jid) { return this.people.get(jid); }
-
-  /** GREEN-API's getChatHistory answer: the chat's newest `count`, newest first. */
-  history(chatId, count) {
-    return [...this.messages.values()].filter((m) => m.chatId === chatId)
-      .sort((a, b) => b.timestamp - a.timestamp).slice(0, count).map((m) => this.row(m));
-  }
-
-  row(m) {
-    return {
-      type: m.outgoing ? 'outgoing' : 'incoming', idMessage: m.id, timestamp: m.timestamp, typeMessage: m.typeMessage,
-      chatId: m.chatId, textMessage: m.text, senderId: m.sender, senderName: m.senderName,
-      sendByApi: m.sentByGateway, statusMessage: m.outgoing ? 'sent' : undefined,
-    };
-  }
 
   prune() {
     const cut = Math.floor(this.now() / 1000) - KEEP_DAYS * 86400;

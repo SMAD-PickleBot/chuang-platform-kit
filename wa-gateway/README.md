@@ -22,19 +22,19 @@ paths, with the same bodies and answers.
 | sendReaction, editMessage, deleteMessage | `sendMessage` with `react` / `edit` / `delete` and the message's key |
 | getGroupData, addGroupParticipant, removeGroupParticipant | `groupMetadata`, `groupParticipantsUpdate` |
 | getContactInfo | `onWhatsApp` and the contacts the socket has seen |
-| getChatHistory | the gateway's own journal (8 days) |
 | getStateInstance | the socket's connection |
 
-Any other method answers 501, polls, getSettings, getContacts and the message journals among them: a gateway for a
-transition carries only what its host still calls (SMADPickleBot #2874). Incoming messages are posted to
+Any other method answers 501, polls, getSettings, getContacts, getChatHistory and the message journals among them:
+a gateway for a transition carries only what its host still calls (SMADPickleBot #2874, whose jokes are now kept from
+each post as it arrives, not from a history read). Incoming messages are posted to
 `WA_GATEWAY_WEBHOOK_URL` in GREEN-API's webhook JSON: `incomingMessageReceived` (text, extended text, quoted reply,
 reaction, image, video, document, audio, sticker, a delete for everyone as `deletedMessage`), `outgoingMessageReceived`
 (this account's own post from another device), `outgoingAPIMessageReceived` (sent through the gateway),
 `editedMessage` and `stateInstanceChanged`, with `Authorization: Bearer <WA_GATEWAY_WEBHOOK_TOKEN>`.
 
 **What GREEN-API keeps and Baileys does not:** recent messages and contacts. The gateway keeps its own journal of the
-last 8 days (`journal.json`) so a reaction, edit or delete can name a message by its id alone and the journal methods
-have an answer; history from before the gateway was linked is not there.
+last 8 days (`journal.json`) so a reaction, edit, delete or quoted reply can name a message by its id alone; a message
+from before the gateway was linked is not there.
 
 ## Settings (all from the environment)
 

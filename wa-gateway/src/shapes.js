@@ -62,7 +62,6 @@ const METHODS = {
     who: toJid(required(b.participantChatId, 'participantChatId')),
   }),
   getContactInfo: (b) => ({ op: 'contact', jid: toJid(required(b.chatId, 'chatId')) }),
-  getChatHistory: (b) => ({ op: 'history', chatId: toChatId(toJid(b.chatId)), count: Number(b.count) || 100 }),
   getStateInstance: () => ({ op: 'state' }),
   // Deliberately not carried (SMADPickleBot #2874: a transition's gateway carries only what a host still calls): polls
   // (sendPoll), checkWhatsapp, getSettings, getContacts and the two message journals; each answers 501.

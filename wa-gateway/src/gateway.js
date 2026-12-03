@@ -141,7 +141,7 @@ async function post(body) {
 
 async function carry(plan) {
   const sock = state.sock;
-  const needsSocket = !['state', 'history'].includes(plan.op);
+  const needsSocket = plan.op !== 'state';
   if (needsSocket && (!sock || state.connection !== 'open')) throw Object.assign(new Error('not connected'), { status: 503 });
   switch (plan.op) {
     case 'send': {
@@ -184,8 +184,6 @@ async function carry(plan) {
         isBusiness: false, exists: Boolean(r?.exists),
       };
     }
-    case 'history':
-      return journal.history(plan.chatId, plan.count);
     case 'state':
       return { stateInstance: shapes.stateWord(state.connection) };
     default:
