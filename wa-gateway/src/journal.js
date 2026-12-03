@@ -72,24 +72,6 @@ class Journal {
 
   contact(jid) { return this.people.get(jid); }
 
-  /** GREEN-API's getContacts answer. */
-  contactList() {
-    return [...this.people.values()].map((c) => ({
-      id: shapes.toChatId(c.id), name: c.name || c.notify || '', contactName: c.name || '',
-      type: String(c.id).endsWith('@g.us') ? 'group' : 'user',
-    }));
-  }
-
-  /** GREEN-API's journal answers (lastIncomingMessages / lastOutgoingMessages): the last `minutes`, newest first. */
-  recent(direction, minutes) {
-    const since = Math.floor(this.now() / 1000) - minutes * 60;
-    const out = direction === 'outgoing';
-    return [...this.messages.values()]
-      .filter((m) => m.outgoing === out && m.timestamp >= since)
-      .sort((a, b) => b.timestamp - a.timestamp)
-      .map((m) => this.row(m));
-  }
-
   /** GREEN-API's getChatHistory answer: the chat's newest `count`, newest first. */
   history(chatId, count) {
     return [...this.messages.values()].filter((m) => m.chatId === chatId)

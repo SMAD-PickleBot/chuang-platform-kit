@@ -141,7 +141,7 @@ async function post(body) {
 
 async function carry(plan) {
   const sock = state.sock;
-  const needsSocket = !['state', 'settings', 'journal', 'history', 'contacts'].includes(plan.op);
+  const needsSocket = !['state', 'history'].includes(plan.op);
   if (needsSocket && (!sock || state.connection !== 'open')) throw Object.assign(new Error('not connected'), { status: 503 });
   switch (plan.op) {
     case 'send': {
@@ -174,10 +174,6 @@ async function carry(plan) {
       const ok = String(r?.status) === '200';
       return plan.action === 'add' ? { addParticipant: ok } : { removeParticipant: ok };
     }
-    case 'exists': {
-      const [r] = await sock.onWhatsApp(plan.number);
-      return { existsWhatsapp: Boolean(r?.exists) };
-    }
     case 'contact': {
       const [r] = await sock.onWhatsApp(plan.jid.split('@')[0]);
       const c = journal.contact(plan.jid) || {};
@@ -188,16 +184,10 @@ async function carry(plan) {
         isBusiness: false, exists: Boolean(r?.exists),
       };
     }
-    case 'contacts':
-      return journal.contactList();
     case 'history':
       return journal.history(plan.chatId, plan.count);
-    case 'journal':
-      return journal.recent(plan.direction, plan.minutes);
     case 'state':
       return { stateInstance: shapes.stateWord(state.connection) };
-    case 'settings':
-      return { wid: shapes.toChatId(state.wid), countryInstance: '', typeAccount: '', webhookUrl: CONF.webhook ? 'set' : '' };
     default:
       throw Object.assign(new Error(`unknown op ${plan.op}`), { status: 500 });
   }

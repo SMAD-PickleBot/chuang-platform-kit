@@ -18,17 +18,19 @@ paths, with the same bodies and answers.
 
 | GREEN-API method | Baileys |
 |---|---|
-| sendMessage, sendFileByUrl, sendPoll | `sendMessage` (text, image or document by URL, poll) |
+| sendMessage, sendFileByUrl | `sendMessage` (text, image or document by URL) |
 | sendReaction, editMessage, deleteMessage | `sendMessage` with `react` / `edit` / `delete` and the message's key |
 | getGroupData, addGroupParticipant, removeGroupParticipant | `groupMetadata`, `groupParticipantsUpdate` |
-| checkWhatsapp, getContactInfo, getContacts | `onWhatsApp`, the contacts the socket has seen |
-| getChatHistory, lastIncomingMessages, lastOutgoingMessages | the gateway's own journal (8 days) |
-| getStateInstance, getSettings | the socket's connection and account |
+| getContactInfo | `onWhatsApp` and the contacts the socket has seen |
+| getChatHistory | the gateway's own journal (8 days) |
+| getStateInstance | the socket's connection |
 
-Any other method answers 501. Incoming messages are posted to `WA_GATEWAY_WEBHOOK_URL` in GREEN-API's webhook JSON:
-`incomingMessageReceived` (text, extended text, quoted reply, reaction, image, video, document, audio, sticker, poll),
-`outgoingMessageReceived` (this account's own post from another device), `outgoingAPIMessageReceived` (sent through
-the gateway), `editedMessage` and `stateInstanceChanged`, with `Authorization: Bearer <WA_GATEWAY_WEBHOOK_TOKEN>`.
+Any other method answers 501, polls, getSettings, getContacts and the message journals among them: a gateway for a
+transition carries only what its host still calls (SMADPickleBot #2874). Incoming messages are posted to
+`WA_GATEWAY_WEBHOOK_URL` in GREEN-API's webhook JSON: `incomingMessageReceived` (text, extended text, quoted reply,
+reaction, image, video, document, audio, sticker, a delete for everyone as `deletedMessage`), `outgoingMessageReceived`
+(this account's own post from another device), `outgoingAPIMessageReceived` (sent through the gateway),
+`editedMessage` and `stateInstanceChanged`, with `Authorization: Bearer <WA_GATEWAY_WEBHOOK_TOKEN>`.
 
 **What GREEN-API keeps and Baileys does not:** recent messages and contacts. The gateway keeps its own journal of the
 last 8 days (`journal.json`) so a reaction, edit or delete can name a message by its id alone and the journal methods

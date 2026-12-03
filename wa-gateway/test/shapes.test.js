@@ -19,10 +19,16 @@ test('ids: a group id stays, @c.us becomes @s.whatsapp.net and back, a device su
   assert.throws(() => S.toJid('nonsense'), /not a chat id/);
 });
 
-test('refusals happen before anything is sent: empty words, a missing id, a one-option poll', () => {
+test('refusals happen before anything is sent: empty words, a missing id', () => {
   assert.throws(() => S.METHODS.sendMessage({ chatId: GROUP, message: '  ' }), /message is required/);
   assert.throws(() => S.METHODS.sendReaction({ chatId: GROUP }), /idMessage is required/);
-  assert.throws(() => S.METHODS.sendPoll({ chatId: GROUP, message: 'q', options: [{ optionName: 'a' }] }), /two options/);
+});
+
+test('what no host calls is not carried: polls, checkWhatsapp, getSettings, getContacts, the journals (#2874)', () => {
+  for (const m of ['sendPoll', 'checkWhatsapp', 'getSettings', 'getContacts', 'lastIncomingMessages', 'lastOutgoingMessages']) {
+    assert.equal(S.METHODS[m], undefined, m);
+  }
+  assert.equal(S.messageData({ pollCreationMessage: { name: 'q', options: [] } }), null);
 });
 
 test('reaction, edit and delete carry the id; an empty reaction takes it off', () => {

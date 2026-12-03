@@ -52,15 +52,6 @@ const METHODS = {
     return { op: 'edit', jid: toJid(b.chatId), id: required(b.idMessage, 'idMessage'), text: b.message };
   },
   deleteMessage: (b) => ({ op: 'delete', jid: toJid(b.chatId), id: required(b.idMessage, 'idMessage') }),
-  sendPoll: (b) => {
-    requireText(b.message, 'message');
-    const values = (b.options || []).map((o) => o.optionName).filter(Boolean);
-    if (values.length < 2) throw new Error('a poll needs at least two options');
-    return {
-      op: 'send', jid: toJid(b.chatId), quoted: null,
-      content: { poll: { name: b.message, values, selectableCount: b.multipleAnswers === false ? 1 : 0 } },
-    };
-  },
   getGroupData: (b) => ({ op: 'group', jid: toJid(required(b.groupId, 'groupId')) }),
   addGroupParticipant: (b) => ({
     op: 'participants', action: 'add', jid: toJid(required(b.groupId, 'groupId')),
@@ -70,14 +61,11 @@ const METHODS = {
     op: 'participants', action: 'remove', jid: toJid(required(b.groupId, 'groupId')),
     who: toJid(required(b.participantChatId, 'participantChatId')),
   }),
-  checkWhatsapp: (b) => ({ op: 'exists', number: String(required(b.phoneNumber, 'phoneNumber')).replace(/\D/g, '') }),
   getContactInfo: (b) => ({ op: 'contact', jid: toJid(required(b.chatId, 'chatId')) }),
-  getContacts: () => ({ op: 'contacts' }),
   getChatHistory: (b) => ({ op: 'history', chatId: toChatId(toJid(b.chatId)), count: Number(b.count) || 100 }),
-  lastIncomingMessages: (b) => ({ op: 'journal', direction: 'incoming', minutes: Number(b.minutes) || 1440 }),
-  lastOutgoingMessages: (b) => ({ op: 'journal', direction: 'outgoing', minutes: Number(b.minutes) || 1440 }),
   getStateInstance: () => ({ op: 'state' }),
-  getSettings: () => ({ op: 'settings' }),
+  // Deliberately not carried (SMADPickleBot #2874: a transition's gateway carries only what a host still calls): polls
+  // (sendPoll), checkWhatsapp, getSettings, getContacts and the two message journals; each answers 501.
 };
 
 function required(v, name) {
@@ -185,15 +173,7 @@ function messageData(body, media = {}) {
       return out;
     }
   }
-  if (m.pollCreationMessage || m.pollCreationMessageV3) {
-    const p = m.pollCreationMessage || m.pollCreationMessageV3;
-    return {
-      typeMessage: 'pollMessage',
-      pollMessageData: { name: p.name, options: (p.options || []).map((o) => ({ optionName: o.optionName })),
-        multipleAnswers: (p.selectableOptionsCount || 0) !== 1 },
-    };
-  }
-  return null;
+  return null;   // a poll and anything else GREEN-API reports but no host reads is no webhook (#2874)
 }
 
 function quotedFrom(ctx) {
