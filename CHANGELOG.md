@@ -2,6 +2,15 @@
 
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change.
 
+## 0.61.0 - 2026-12-03 PT
+
+Additive; no host call site changes. **A WhatsApp message can be a reply** (SMADPickleBot #2884: a League chat reply
+mirrored to the group arrived as a new post). `WhatsAppMessage.quoted_id`, the WhatsApp id of the message it answers,
+set by `whatsapp_publisher.send_group_message(..., quoted_id=)` and `send_image(..., quoted_id=)` (and the two
+`create_` factories); the host's sender passes it as GREEN-API's `quotedMessageId`, which the kit's wa-gateway already
+maps. `WhatsAppMessage.from_dict` now leaves out a key it does not know, so a reader on this kit takes a message from a
+newer one instead of a TypeError.
+
 ## wa-gateway 0.1.0 - 2026-12-03 PT
 
 New, beside the Python package; no host call site changes. **A self-hosted WhatsApp gateway** (`wa-gateway/`, Node,

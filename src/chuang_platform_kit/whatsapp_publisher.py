@@ -134,10 +134,12 @@ def send_group_message(
     dry_run: bool = False,
     include_signature: bool = False,
     include_joke: bool = False,
-    correlation_id: str = None
+    correlation_id: str = None,
+    quoted_id: str = None
 ) -> str:
     """
-    Send a message to a group chat.
+    Send a message to a group chat; with `quoted_id`, the WhatsApp id of the message it answers, as a reply to it
+    (0.61.0; the host's sender passes it as GREEN-API's quotedMessageId).
 
     Args:
         group_id: WhatsApp group ID (e.g., "123456789@g.us")
@@ -151,7 +153,8 @@ def send_group_message(
     Returns:
         Pub/Sub message ID
     """
-    wa_message = create_group_message(group_id, message, source, dry_run, include_signature, include_joke, correlation_id)
+    wa_message = create_group_message(group_id, message, source, dry_run, include_signature, include_joke, correlation_id,
+                                      quoted_id=quoted_id)
     return publish_whatsapp_message(wa_message)
 
 
@@ -191,10 +194,11 @@ def send_image(
     source: str = None,
     dry_run: bool = False,
     include_signature: bool = False,
-    correlation_id: str = None
+    correlation_id: str = None,
+    quoted_id: str = None
 ) -> str:
     """
-    Send an image with optional caption.
+    Send an image with optional caption; with `quoted_id`, as a reply to that message (0.61.0).
 
     Args:
         recipient_id: Phone ID or Group ID
@@ -209,7 +213,7 @@ def send_image(
         Pub/Sub message ID
     """
     wa_message = create_image(recipient_id, image_url, caption, source, dry_run,
-                              include_signature, correlation_id)
+                              include_signature, correlation_id, quoted_id=quoted_id)
     return publish_whatsapp_message(wa_message)
 
 

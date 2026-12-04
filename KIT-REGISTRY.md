@@ -882,13 +882,13 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `class WhatsAppMessage` | Standard message envelope for all WhatsApp messages. |
 | `WhatsAppMessage.to_dict()` | Convert to dictionary for JSON serialization. |
 | `WhatsAppMessage.to_json()` | Serialize to JSON for Pub/Sub message data. |
-| `WhatsAppMessage.from_dict(data)` | Create from dictionary. |
+| `WhatsAppMessage.from_dict(data)` | Create from dictionary. A key this version does not know (one a newer publisher added) is left out, never a TypeError: a reader on this kit takes a message from a newer one (0.61.0). |
 | `WhatsAppMessage.from_json(json_str)` | Deserialize from JSON. |
 | `WhatsAppMessage.validate()` | Validate the message has required fields for its type. |
 | `create_dm(phone_id, message, source=, dry_run=, include_signature=, include_joke=, correlation_id=)` | Create a direct message to an individual. |
-| `create_group_message(group_id, message, source=, dry_run=, include_signature=, include_joke=, correlation_id=)` | Create a message to a group chat. |
+| `create_group_message(group_id, message, source=, dry_run=, include_signature=, include_joke=, correlation_id=, quoted_id=)` | Create a message to a group chat; `quoted_id`, the WhatsApp id of the message it answers, makes it a reply. |
 | `create_poll(group_id, question, options, multiple_answers=, source=, dry_run=)` | Create a poll in a group chat (signature/joke not applicable). |
-| `create_image(recipient_id, image_url, caption=, source=, dry_run=, include_signature=, correlation_id=)` | Create an image message with optional caption. |
+| `create_image(recipient_id, image_url, caption=, source=, dry_run=, include_signature=, correlation_id=, quoted_id=)` | Create an image message with optional caption; `quoted_id`, the WhatsApp id of the message it answers, makes it a reply (0.61.0). |
 | `create_reaction(chat_id, message_id, emoji=, source=, dry_run=, correlation_id=)` | Create the sending account's reaction on a message in a chat (0.33.0): `emoji` on the message whose WhatsApp id is `message_id`, '' to take the account's reaction off. One reaction an account on a message is WhatsApp's rule, so the newest replaces the last. c… |
 | `create_edit(chat_id, message_id, text, source=, dry_run=, correlation_id=)` | Create new words for a message the sending account sent itself (0.57.0): `text` in place of the words of the message whose WhatsApp id is `message_id` in `chat_id`. WhatsApp makes an edit only within 15 minutes of the message's sending (greenapi.EDIT_WINDOW_S… |
 | `create_delete(chat_id, message_id, source=, dry_run=, correlation_id=)` | Create the removal of a message from a chat for everyone (0.59.0): the message whose WhatsApp id is `message_id` in `chat_id`, the sending account's own or, in a group it administers, anyone's. It carries no words. correlation_id is the sender's dedup key: on… |
@@ -900,9 +900,9 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `configure(project_id=, topic=)` | Tell the publisher where to publish: the GCP project and the Pub/Sub topic. A host calls this once from its config module, so the kit never carries a project's name. |
 | `publish_whatsapp_message(message)` | Publish a WhatsApp message to Pub/Sub for async delivery. |
 | `send_dm(phone_id, message, source=, dry_run=, include_signature=, include_joke=, correlation_id=)` | Send a direct message to an individual. |
-| `send_group_message(group_id, message, source=, dry_run=, include_signature=, include_joke=, correlation_id=)` | Send a message to a group chat. |
+| `send_group_message(group_id, message, source=, dry_run=, include_signature=, include_joke=, correlation_id=, quoted_id=)` | Send a message to a group chat; with `quoted_id`, the WhatsApp id of the message it answers, as a reply to it (0.61.0; the host's sender passes it as GREEN-API's quotedMessageId). |
 | `send_poll(group_id, question, options, multiple_answers=, source=, dry_run=)` | Create a poll in a group chat. |
-| `send_image(recipient_id, image_url, caption=, source=, dry_run=, include_signature=, correlation_id=)` | Send an image with optional caption. |
+| `send_image(recipient_id, image_url, caption=, source=, dry_run=, include_signature=, correlation_id=, quoted_id=)` | Send an image with optional caption; with `quoted_id`, as a reply to that message (0.61.0). |
 | `send_reaction(chat_id, message_id, emoji=, source=, dry_run=, correlation_id=)` | Put the sending account's reaction on a message, or take it off (0.33.0). |
 | `send_edit(chat_id, message_id, text, source=, dry_run=, correlation_id=)` | Change the words of a message the sending account sent itself (0.57.0). |
 | `send_delete(chat_id, message_id, source=, dry_run=, correlation_id=)` | Take a message out of a chat for everyone (0.59.0): the sending account's own message, or anyone's in a group it administers. |

@@ -112,6 +112,16 @@ try:
     check("an image: URL and caption, its correlation_id kept (a re-run must not re-send)",
           (attrs['message_type'], body['image_url'], body['image_caption'], body['content'], attrs['correlation_id']),
           ('image', 'https://example.com/h.png', 'Heatmap', 'Heatmap', 'heatmap-2026-10-02'))
+    WP.send_group_message('120363000000@g.us', 'see you at 7', source='league-chat', correlation_id='reply-1',
+                          quoted_id='BAE550673B9C0497')
+    reply = published[-1][1]
+    WP.send_image('120363000000@g.us', 'https://example.com/p.png', caption='this one', quoted_id='BAE5506')
+    check("a reply (0.61.0): the answered message's WhatsApp id rides the text and the image as quoted_id; none is null",
+          (reply['quoted_id'], published[-1][1]['quoted_id'], published[-4][1]['quoted_id']),
+          ('BAE550673B9C0497', 'BAE5506', None))
+    newer = dict(reply, a_field_from_a_newer_kit=1)
+    check("  a message with a key this kit does not know still reads, the key left out",
+          WM.WhatsAppMessage.from_json(json.dumps(newer)).quoted_id, 'BAE550673B9C0497')
     WP.send_reaction('120363000000@g.us', 'BAE550673B9C0497', '\U0001F3D3', source='league-chat',
                      correlation_id='react-m1-gene-1')
     _, body, attrs = published[-1][:3]

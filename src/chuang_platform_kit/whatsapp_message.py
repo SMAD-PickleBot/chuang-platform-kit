@@ -6,7 +6,7 @@ This decouples message senders from GREEN-API implementation details.
 """
 
 import json
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, fields
 from typing import Optional, List
 from enum import Enum
 
@@ -48,6 +48,8 @@ class WhatsAppMessage:
             words). Only a message the sending account sent itself, words only, within WhatsApp's 15 minutes.
         delete_of: The WhatsApp id of the message taken out of the chat for everyone (for DELETE type; `content`
             is not used). The sending account's own message, or anyone's in a group it administers.
+        quoted_id: The WhatsApp id of the message this one answers (TEXT_GROUP, TEXT_DM and IMAGE; 0.61.0): the
+            sender passes it as GREEN-API's quotedMessageId, so WhatsApp shows it as a reply to that message.
     """
     message_type: MessageType
     recipient_id: str
@@ -65,6 +67,7 @@ class WhatsAppMessage:
     reaction_to: Optional[str] = None
     edit_of: Optional[str] = None
     delete_of: Optional[str] = None
+    quoted_id: Optional[str] = None
 
     def to_dict(self) -> dict:
         """Convert to dictionary for JSON serialization."""
@@ -79,7 +82,10 @@ class WhatsAppMessage:
 
     @classmethod
     def from_dict(cls, data: dict) -> 'WhatsAppMessage':
-        """Create from dictionary."""
+        """Create from dictionary. A key this version does not know (one a newer publisher added) is left out, never
+        a TypeError: a reader on this kit takes a message from a newer one (0.61.0)."""
+        known = {f.name for f in fields(cls)}
+        data = {k: v for k, v in data.items() if k in known}
         # Convert string back to enum
         if isinstance(data.get('message_type'), str):
             data['message_type'] = MessageType(data['message_type'])
@@ -161,9 +167,10 @@ def create_group_message(
     dry_run: bool = False,
     include_signature: bool = False,
     include_joke: bool = False,
-    correlation_id: str = None
+    correlation_id: str = None,
+    quoted_id: str = None
 ) -> WhatsAppMessage:
-    """Create a message to a group chat."""
+    """Create a message to a group chat; `quoted_id`, the WhatsApp id of the message it answers, makes it a reply."""
     return WhatsAppMessage(
         message_type=MessageType.TEXT_GROUP,
         recipient_id=group_id,
@@ -172,7 +179,8 @@ def create_group_message(
         dry_run=dry_run,
         include_signature=include_signature,
         include_joke=include_joke,
-        correlation_id=correlation_id
+        correlation_id=correlation_id,
+        quoted_id=quoted_id or None
     )
 
 
@@ -203,9 +211,11 @@ def create_image(
     source: str = None,
     dry_run: bool = False,
     include_signature: bool = False,
-    correlation_id: str = None
+    correlation_id: str = None,
+    quoted_id: str = None
 ) -> WhatsAppMessage:
-    """Create an image message with optional caption.
+    """Create an image message with optional caption; `quoted_id`, the WhatsApp id of the message it answers, makes it
+    a reply (0.61.0).
 
     correlation_id is the sender's dedup key, same as for text. It was missing
     here, so an image could only ever get a fresh UUID -- fine for a one-off,
@@ -220,7 +230,8 @@ def create_image(
         source=source,
         dry_run=dry_run,
         include_signature=include_signature,
-        correlation_id=correlation_id
+        correlation_id=correlation_id,
+        quoted_id=quoted_id or None
     )
 
 
