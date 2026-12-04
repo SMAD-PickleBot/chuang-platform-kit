@@ -67,14 +67,15 @@ async function start() {
     } else if (qr && !CONF.pair) {
       log.warn('not linked: set WA_GATEWAY_PAIR to the account number to link by code');
     }
+    const code = connection === 'close' ? lastDisconnect?.error?.output?.statusCode : undefined;
     if (connection) {
-      state.connection = connection;
+      // A logout is its own state: a plain close is reconnected from below and reads as `starting` (#2919).
+      state.connection = code === DisconnectReason.loggedOut ? 'loggedOut' : connection;
       if (connection === 'open') state.wid = sock.user?.id || '';
-      post(shapes.stateWebhook(connection, { instance: CONF.instance, wid: state.wid }));
+      post(shapes.stateWebhook(state.connection, { instance: CONF.instance, wid: state.wid }));
       log.info({ connection, as: masked(state.wid) }, 'connection');
     }
     if (connection === 'close') {
-      const code = lastDisconnect?.error?.output?.statusCode;
       if (code === DisconnectReason.loggedOut) {
         log.error('logged out by the phone: link again (delete the session folder, then start with WA_GATEWAY_PAIR)');
         return;

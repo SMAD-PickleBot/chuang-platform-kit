@@ -116,7 +116,11 @@ test('a protocol or key message is no webhook (GREEN-API reports none)', () => {
   assert.equal(S.webhookFor(incoming(null), { instance: '7105', wid: ME }), null);
 });
 
-test('state: open is authorized, anything else is not', () => {
+test('state: open is authorized, a close or a connect is starting, only a logout is notAuthorized', () => {
   assert.equal(S.stateWebhook('open', { instance: '7105', wid: ME }).stateInstance, 'authorized');
-  assert.equal(S.stateWord('close'), 'notAuthorized');
+  // #2919: a socket the server closed is reconnected in 3 s, so it is GREEN-API's starting, never an outage.
+  assert.equal(S.stateWebhook('close', { instance: '7105', wid: ME }).stateInstance, 'starting');
+  assert.equal(S.stateWord('connecting'), 'starting');
+  assert.equal(S.stateWord('loggedOut'), 'notAuthorized');
+  assert.equal(S.stateWord(undefined), 'notAuthorized');   // before the first connect: not linked yet
 });

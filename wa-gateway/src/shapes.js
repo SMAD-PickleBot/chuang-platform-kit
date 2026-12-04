@@ -96,9 +96,16 @@ function groupData(meta) {
   };
 }
 
-/** GREEN-API's state words from the socket's connection state. */
+/**
+ * GREEN-API's state words from the socket's connection state. A plain `close` is the step before the gateway's own
+ * reconnect, so it is `starting`, which a host debounces; only `loggedOut` (the phone ended the link, a QR or link code
+ * is needed again) is `notAuthorized`, which a host treats as an outage at once. SMADPickleBot #2919: WhatsApp's server
+ * closed the socket (428) at 12:21:45 PM PT 12/4/26, the gateway was open again 3.8 s later, and `close` read as
+ * `notAuthorized` paged the account's owner for a reconnect.
+ */
 function stateWord(connection) {
-  return { open: 'authorized', connecting: 'starting', close: 'notAuthorized' }[connection] || 'notAuthorized';
+  return { open: 'authorized', connecting: 'starting', close: 'starting', loggedOut: 'notAuthorized' }[connection]
+    || 'notAuthorized';
 }
 
 // --- incoming: a Baileys message -> GREEN-API webhook JSON -----------------------------------------------------

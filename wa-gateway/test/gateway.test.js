@@ -87,6 +87,10 @@ test('not connected: a send is 503, the state still answers', async () => {
   gw.state.connection = 'close';
   try {
     assert.equal((await call('sendMessage', { chatId: GROUP, message: 'x' })).status, 503);
+    // #2919: a close is reconnected from, so it answers starting; a logout answers notAuthorized.
+    assert.deepEqual((await call('getStateInstance', null, { verb: 'GET' })).body, { stateInstance: 'starting' });
+    gw.state.connection = 'loggedOut';
+    assert.equal((await call('sendMessage', { chatId: GROUP, message: 'x' })).status, 503);
     assert.deepEqual((await call('getStateInstance', null, { verb: 'GET' })).body, { stateInstance: 'notAuthorized' });
   } finally { gw.state.connection = 'open'; }
 });
