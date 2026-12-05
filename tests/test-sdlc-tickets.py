@@ -805,6 +805,13 @@ check('the positive case (#1234): each placeholder to the top, the ship card rig
        [ln.startswith('WARNING') for ln in T.card_order_keep(Ordered(out_of_order.columns, refuse=True), SHIP_CFG)]),
       (['the Building placeholder put at the top', 'the Ready placeholder put at the top', 'the SHIP IT card put second in Ready'],
        [('PH_Y', None), ('PH_R', None), ('SC', 'PH_R')], [], [], [True, True, True]))
+ph_done = {'number': None, 'id': 'PH_D', 'title': '— Done: a card here has shipped —', 'status': 'Done'}
+done_cfg = dict(SHIP_CFG, placeholders=dict(SHIP_CFG['placeholders'], shipping=ph_done['title']))
+done_out = Ordered({'Building': [ph_y], 'Ready': [ph_r, ship_r], 'Done': [issue_r(4, 'Done'), ph_done]})
+check('0.76.0 (SMADPickleBot #2925): every column with a label card is kept, the ship column too, not On Deck, Shipyard '
+      'and Dock alone',
+      (T.card_order_keep(done_out, done_cfg), done_out.moved),
+      (['the Done placeholder put at the top'], [('PH_D', None)]))
 check('ship_ended: a recent under-way record is none; a stale one, a zoneless one read as UTC, no record',
       (T.ship_ended({'state': 'requested', 'at': '2026-10-29T19:36:00Z'}, 1793302800.0),
        T.ship_ended({'state': 'shipping', 'at': '2026-10-29T18:00:00'}, 1793302800.0), T.ship_ended(None)),

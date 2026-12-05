@@ -259,6 +259,20 @@ def test_a_label_card_is_put_first_when_a_card_sits_above_it():
     assert [v['q'] for q, v in opener.calls if q == M.COLUMN_ITEMS] == ['status:"Building"', 'is:draft status:"Building"']
 
 
+def test_a_card_that_entered_puts_the_label_first_even_when_the_read_is_stale():
+    """0.76.0 (SMADPickleBot #2925): GitHub's filter lags a move by seconds, so a column read just after a card entered
+    still shows the label card first. With `entered` the top is not read: the drafts are, and the label card goes to the
+    top; in the ship card's home column the ship card goes second after it."""
+    stale = _column([LABEL, node(8, item='IT_8')])   # the entering card not yet indexed under the column
+    assert M.label_first('Building', 'tok', entered=True, opener=stale) == 'Building: its label card put first'
+    assert _writes(stale) == [('IT_label', None)]
+    assert [v['q'] for q, v in stale.calls if q == M.COLUMN_ITEMS] == ['is:draft status:"Building"']
+    dock = _column([DOCK_LABEL, SHIP, node(9, col='Ready', item='IT_9')])
+    assert M.label_first('Ready', 'tok', DOCK_CFG, entered=True, opener=dock) == \
+        'Ready: its label card put first, the ship card put second'
+    assert _writes(dock) == [('IT_dock', None), ('IT_ship', 'IT_dock')]
+
+
 def test_a_label_card_already_first_costs_one_read_and_no_write():
     """A column in order is one read and no write, which is also where the keeper's own write settles when its
     reorder event comes round."""

@@ -1244,7 +1244,9 @@ def card_order_keep(run=None, cfg: dict = None, dry: bool = False) -> list:
     want = cfg.get('placeholders') or {}
     home = ship_card_spec(cfg)['home']
     moves, out = [], []   # moves: (item, the item it goes after or None for the top, the line)
-    for role in ORDER_ROLES:
+    # 0.76.0 (SMADPickleBot #2925): every column with a label card, not the three alone. A card that entered Ship sat
+    # above its label card for 20 minutes on 12/4/26, since the event's read was stale and no sweep looked at Ship.
+    for role in list(ORDER_ROLES) + [r for r in want if r not in ORDER_ROLES]:
         if role not in want or role not in cfg.get('stages', {}):
             continue
         col = stage(role, cfg)

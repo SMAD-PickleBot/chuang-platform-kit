@@ -3,6 +3,16 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.76.0 - 2026-12-04 PT
+
+Additive; no host call site has to change, and a host that wants the fix passes `entered=True` on a Status move. **A
+card that enters a column no longer stays above its label card** (SMADPickleBot #2925; Gene, 12/4/26 6:30 PM PT: "the
+Draft static card is no longer on top again"). `moves.label_first(..., entered=True)` puts the label card first without
+reading the column's top. GitHub puts a card that enters a column at its top, and its filter lags a move by seconds: the
+read 3 s after #2922 entered SMAD's Ship column still showed the label card first, so nothing was written. The drafts are
+still read, since a label card never moves column. `tickets.card_order_keep`, the scrum sweep's catch, keeps every column
+the board's `placeholders` names, not On Deck, Shipyard and Dock alone, so a miss is righted within one sweep.
+
 ## 0.75.0 - 2026-12-03 PT
 
 Additive; no host call site changes. **The ship column keeps its last week** (SMADPickleBot #2870; Gene, 12/3/26 2:08

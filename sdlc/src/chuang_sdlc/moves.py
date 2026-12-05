@@ -460,12 +460,17 @@ def _column_items(q: str, n: int, token: str, cfg: dict, opener=None) -> list:
     return [x for x in (((got.get('node') or {}).get('items') or {}).get('nodes') or []) if x]
 
 
-def label_first(col: str, token: str, cfg: dict = None, opener=None) -> str:
+def label_first(col: str, token: str, cfg: dict = None, opener=None, entered: bool = False) -> str:
     """The column `col`'s label card (its placeholder) put first when it is not, and in the ship card's home column the
     ship card put second when it is there and is not. One read of the column's first cards when all is in order, a
     second (its drafts) and one or two position writes when it is not; the top write is the client's own verb
     (project_item_to_top), the ship card's a document here since the client has no "after" verb. The line said, ''
-    for a column that has no label card in the board's `placeholders`; RuntimeError with GitHub's refusal."""
+    for a column that has no label card in the board's `placeholders`; RuntimeError with GitHub's refusal.
+    `entered` (0.76.0, SMADPickleBot #2925): a card has just entered `col`, which GitHub puts at the column's top, so
+    the label card is not first by GitHub's own rule. The read of the column's top is skipped and the label card put
+    first: GitHub's filter answers from an index that lags a move by a few seconds, and on 12/4/26 that read, 3 s after
+    #2922 entered Ship, still saw the label card first and left the card above it. The drafts' read stays, since a
+    label card never moves column and its index is settled."""
     cfg = cfg or board()
     role = next((r for r in (cfg.get('placeholders') or {}) if (cfg.get('stages') or {}).get(r) == col), '')
     if not col or not role:
@@ -474,7 +479,7 @@ def label_first(col: str, token: str, cfg: dict = None, opener=None) -> str:
 
     def is_label(n):
         return not number(n) and placeholder_role(title(n), cfg) == role
-    top = _column_items(f'status:"{col}"', 3, token, cfg, opener)
+    top = [] if entered else _column_items(f'status:"{col}"', 3, token, cfg, opener)
     first = bool(top) and is_label(top[0])
     if first and (not home or (len(top) > 1 and is_ship_card(top[1], cfg))):
         return f'{col}: its label card is first; left'
