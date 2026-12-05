@@ -17,12 +17,15 @@ requests = lazy('requests')   # imported on the first call (lazy_import.py)
 
 logger = logging.getLogger(__name__)
 
-# The shared host, kept only as a name for what was retired: on 10/10/26 PT (6:30 PM onward) it
-# timed out on every call for hours while the instance's own host answered in half a second.
-# GREEN-API gives every instance its own API host (the console's "apiUrl"), named by the first
-# four digits of the instance id: https://7105.api.greenapi.com for 7105xxxxxx.
-BASE_URL = "https://api.green-api.com"
+# The one host every call goes to (0.62.0): GREENAPI_API_URL, the self-hosted wa-gateway (wa-gateway/ here) that speaks
+# GREEN-API's REST shapes. There is no default and no fallback to GREEN-API's own hosts: a linked device reads every
+# chat on the account, and GREEN-API carries it through its proxy (SMADPickleBot #2881; Gene, 12/5/26: "Do not write
+# fallback code that not only did I not ask for, but explicitly said I want to get out of").
 API_URL_ENV = "GREENAPI_API_URL"
+
+
+class NoApiUrl(RuntimeError):
+    """GREENAPI_API_URL is not set, so no call is made: there is no default host to fall back to."""
 REQUEST_TIMEOUT = 10
 _SESSION = []   # the one kept-alive session, made on first use
 
@@ -41,15 +44,15 @@ def _session():
 
 
 def api_host(instance_id: str, env=None) -> str:
-    """The instance's API host: the GREENAPI_API_URL variable when set (the console's apiUrl, for an
-    instance whose host does not follow the pattern), else https://<first four digits>.api.greenapi.com.
-    Never the shared api.green-api.com, which went dark on 10/10/26 while the instance host worked."""
+    """The API host every call goes to: the GREENAPI_API_URL variable of `env` (the process environment when None),
+    without a trailing slash. Unset or blank raises NoApiUrl: no GREEN-API host is ever chosen by default (0.62.0;
+    until then an unset variable meant https://<first four digits of the instance id>.api.greenapi.com).
+    `instance_id` is kept for the callers' signature and names nothing."""
     import os
-    override = ((env if env is not None else os.environ).get(API_URL_ENV) or '').strip().rstrip('/')
-    if override:
-        return override
-    digits = ''.join(ch for ch in str(instance_id or '') if ch.isdigit())
-    return f"https://{digits[:4]}.api.greenapi.com" if len(digits) >= 4 else BASE_URL
+    host = ((env if env is not None else os.environ).get(API_URL_ENV) or '').strip().rstrip('/')
+    if not host:
+        raise NoApiUrl(f"{API_URL_ENV} is not set: no WhatsApp gateway to call, and no default host")
+    return host
 
 
 def get_api_url(instance_id: str, api_token: str, method: str) -> str:
@@ -94,8 +97,8 @@ def get_state_instance(instance_id: str, api_token: str,
     three times in September 2026 for three isolated timeouts -- twice for each,
     since this line and the caller's both fired on the same event.
     """
-    url = get_api_url(instance_id, api_token, 'getStateInstance')
     try:
+        url = get_api_url(instance_id, api_token, 'getStateInstance')
         resp = _session().get(url, timeout=timeout)
         if resp.status_code == 200:
             return resp.json()

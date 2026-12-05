@@ -453,7 +453,8 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 
 | Name | Purpose |
 |---|---|
-| `api_host(instance_id, env=)` | The instance's API host: the GREENAPI_API_URL variable when set (the console's apiUrl, for an instance whose host does not follow the pattern), else https://<first four digits>.api.greenapi.com. Never the shared api.green-api.com, which went dark on 10/10/26… |
+| `class NoApiUrl` | GREENAPI_API_URL is not set, so no call is made: there is no default host to fall back to. |
+| `api_host(instance_id, env=)` | The API host every call goes to: the GREENAPI_API_URL variable of `env` (the process environment when None), without a trailing slash. Unset or blank raises NoApiUrl: no GREEN-API host is ever chosen by default (0.62.0; until then an unset variable meant http… |
 | `get_api_url(instance_id, api_token, method)` | Build a GREEN-API endpoint URL on the instance's own host (api_host()). |
 | `get_state_instance(instance_id, api_token, timeout=)` | Ask GREEN-API whether the WhatsApp instance is still authorized. |
 | `post(instance_id, api_token, method, payload=, timeout=, connect_retries=, status_retries=)` | One POST to a GREEN-API method, the Response as it came (0.28.0, SMADPickleBot #1064): `timeout` requests' own (a number, or a (connect, read) pair); a CONNECT timeout retried `connect_retries` times, CONNECT_BACKOFF_SECONDS then twice that apart (the request… |

@@ -2,6 +2,16 @@
 
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change.
 
+## 0.62.0 - 2026-12-05 PT
+
+**`greenapi` has no default host: every call goes to `GREENAPI_API_URL`, and an unset one calls nothing**
+(SMADPickleBot #2881; Gene, 12/5/26 2:05 AM PT: "Do not write fallback code that not only did I not ask for, but
+explicitly said I want to get out of"). Until now `api_host()` fell back to GREEN-API's own instance host
+(`https://<first four digits>.api.greenapi.com`) when the variable was unset, so a runtime missing it sent through
+GREEN-API's proxy. `api_host()` now raises `NoApiUrl`: `call_api` logs it as its ERROR and returns None,
+`get_state_instance` returns None (could not ask), and `post` raises it. `BASE_URL` is gone. A host must set
+`GREENAPI_API_URL` (the self-hosted wa-gateway) in every process that sends.
+
 ## 0.61.0 - 2026-12-03 PT
 
 Additive; no host call site changes. **A WhatsApp message can be a reply** (SMADPickleBot #2884: a League chat reply

@@ -22,6 +22,8 @@ sys.path.insert(0, os.path.join(ROOT, 'src'))
 import requests  # noqa: E402
 from chuang_platform_kit import greenapi as ga  # noqa: E402
 
+os.environ[ga.API_URL_ENV] = 'https://wa.example.test'   # the gateway: no default host since 0.62.0
+
 fails = []
 
 
@@ -164,7 +166,7 @@ finally:
 ga._SESSION.clear()
 s1, s2 = ga._session(), ga._session()
 check("one session, reused; the adapter never retries on its own",
-      (s1 is s2, s1.get_adapter('https://7105.api.greenapi.com').max_retries.total), (True, 0))
+      (s1 is s2, s1.get_adapter('https://wa.example.test').max_retries.total), (True, 0))
 ga._SESSION.clear()
 
 # (Which host callers ask for retries is each host's own check: SMADPickleBot's

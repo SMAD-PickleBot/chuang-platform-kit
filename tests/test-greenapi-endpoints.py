@@ -38,6 +38,10 @@ sys.path.insert(0, os.path.join(ROOT, 'src'))
 
 from chuang_platform_kit import greenapi as G, redact as R  # noqa: E402
 
+# Every call goes to GREENAPI_API_URL (the self-hosted gateway, 0.62.0); there is no default host.
+GW = 'https://wa.example.test'
+os.environ[G.API_URL_ENV] = GW
+
 fails = []
 
 
@@ -120,7 +124,7 @@ try:
     got = G.send_message(IID, FAKE_TOKEN, '16265551111@c.us', 'Courts booked')
     check("the positive case: sendMessage returns the API's JSON", got, {'idMessage': 'BAE5'})
     check("  posted to waInstance<id>/sendMessage/<token> with chatId and message, 10 s",
-          posts[-1], (f"https://7105.api.greenapi.com/waInstance{IID}/sendMessage/{FAKE_TOKEN}",
+          posts[-1], (f"{GW}/waInstance{IID}/sendMessage/{FAKE_TOKEN}",
                       {'chatId': '16265551111@c.us', 'message': 'Courts booked'}, 10))
     G.send_poll(IID, FAKE_TOKEN, 'g@g.us', 'Which nights?', ['Tue', 'Thu'], multiple_answers=False, timeout=20)
     check("sendPoll: options wrapped as optionName, single answer, its timeout",
@@ -237,13 +241,29 @@ try:
     plan['get'] = [Resp(200, {'stateInstance': 'authorized'})]
     check("the positive case: the raw answer, by GET",
           (G.get_state_instance(IID, FAKE_TOKEN), gets[-1]),
-          ({'stateInstance': 'authorized'}, (f"https://7105.api.greenapi.com/waInstance{IID}/getStateInstance/{FAKE_TOKEN}", 10)))
+          ({'stateInstance': 'authorized'}, (f"{GW}/waInstance{IID}/getStateInstance/{FAKE_TOKEN}", 10)))
 
-    print("\n-- api_host(): the instance's own host, never the shared one (10/10/26)")
-    check("the instance host from the id's first four digits; the GREENAPI_API_URL override wins; no id falls back",
-          (G.api_host('7105482623', env={}), G.api_host('7105482623', env={'GREENAPI_API_URL': 'https://1101.api.greenapi.com/'}),
-           G.api_host('', env={})),
-          ('https://7105.api.greenapi.com', 'https://1101.api.greenapi.com', G.BASE_URL))
+    print("\n-- api_host(): GREENAPI_API_URL alone, never a GREEN-API host (0.62.0)")
+    check("the variable is the host, its trailing slash dropped, whatever the instance id",
+          (G.api_host('7105482623'), G.api_host('', env={'GREENAPI_API_URL': 'https://wa.example.test/ '})),
+          (GW, GW))
+    raised = []
+    for env in ({}, {'GREENAPI_API_URL': ''}, {'GREENAPI_API_URL': '  '}):
+        try:
+            G.api_host('7105482623', env=env)
+        except G.NoApiUrl as e:
+            raised.append(str(e))
+    check("unset or blank: NoApiUrl each time, no greenapi.com host chosen",
+          (len(raised), all('GREENAPI_API_URL is not set' in r for r in raised), hasattr(G, 'BASE_URL')), (3, True, False))
+    sent = len(posts)
+    os.environ.pop(G.API_URL_ENV)
+    cap.recs.clear()
+    got = G.call_api(IID, FAKE_TOKEN, 'sendMessage', {'chatId': 'x', 'message': 'y'})
+    said = [(r.levelname, 'GREENAPI_API_URL is not set' in r.getMessage()) for r in cap.recs]
+    state = G.get_state_instance(IID, FAKE_TOKEN)
+    os.environ[G.API_URL_ENV] = GW
+    check("with no variable a send makes no request and is an ERROR naming it; the state read is 'could not ask'",
+          (got, len(posts) - sent, said, state), (None, 0, [('ERROR', True)], None))
     cap.recs.clear()
     plan['get'] = [Resp(502, text='Bad Gateway'), Resp(403, text='Forbidden'), requests.exceptions.ReadTimeout('timed out')]
     got = (G.get_state_instance(IID, FAKE_TOKEN), G.get_state_instance('', ''), G.get_state_instance(IID, FAKE_TOKEN, timeout=3))
