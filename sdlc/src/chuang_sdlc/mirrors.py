@@ -3,9 +3,12 @@ marker its body carries, and closed once the vendor shows it resolved or ignored
 
 Both mirrors are the same shape. The vendor's open items are listed, and so is each marked open issue's own item (to
 learn whether it has closed since). `plan` puts each open item no issue carries the marker of on the file list, and
-each open issue whose item is known and no longer open on the close list. A closed issue counts as handled, so a
-reopened item is reopened by hand, never filed twice. The sweep files and closes through the host's issue client
-(`chuang_sdlc.alerts.GitHub` or one with its `issues`, `file` and `close`).
+each open issue whose item is known and no longer open on the close list. A closed issue is never filed twice. A
+Sentry issue seen again after its issue closed (a regression) reopens that issue (0.77.0, SMADPickleBot #2941: the
+regression of SMAD-API-1C on 12/5/26 reached nobody, since a closed issue counted as handled and "reopened by hand"
+was done by nobody); `reopen_plan` lists them. The sweep files, reopens and closes through the host's issue client
+(`chuang_sdlc.alerts.GitHub` or one with its `issues`, `file`, `close` and `reopen`). A host's push path runs the
+same sweep over one vendor item and its marked issues, so a push and the hourly catch share every rule.
 
 The host keeps every word a person reads, its organization and repositories, its resolve command, and the seams its
 suites patch: this module takes them as arguments at each call, so a host's module-level name replaced by a suite is
@@ -64,6 +67,40 @@ def plan(items, gh_issues, *, tag: str, item_id, is_open):
             if iss.get('state') == 'open':
                 to_close.append((iss, item.get('status')))
     return to_file, to_close
+
+
+def _instant(stamp):
+    """An ISO 8601 stamp ('Z' or an offset, with or without fractions) as an aware datetime; None when unreadable."""
+    from datetime import datetime, timezone
+    try:
+        got = datetime.fromisoformat(str(stamp).replace('Z', '+00:00'))
+    except (TypeError, ValueError):
+        return None
+    return got if got.tzinfo else got.replace(tzinfo=timezone.utc)
+
+
+def reopen_plan(items, gh_issues, *, tag: str, item_id, is_open, seen=lambda i: i.get('lastSeen')) -> list:
+    """(issue, item) for each open item whose marked issues are all closed and that was seen again after the newest of
+    them closed (`seen(item)` against the issue's `closed_at`): a regression (0.77.0, SMADPickleBot #2941). An item
+    with an open marked issue, one never seen since the close, or a stamp that cannot be read reopens nothing; a pull
+    request is never read."""
+    marked = {}
+    for iss in gh_issues:
+        if iss.get('pull_request') is not None:
+            continue
+        n = marked_id(tag, iss.get('body'))
+        if n is not None:
+            marked.setdefault(n, []).append(iss)
+    out = []
+    for item in items:
+        issues_for = marked.get(item_id(item)) or []
+        if not is_open(item) or not issues_for or any(i.get('state') == 'open' for i in issues_for):
+            continue
+        last = max(issues_for, key=lambda i: str(i.get('closed_at') or ''))
+        closed, again = _instant(last.get('closed_at')), _instant(seen(item))
+        if closed and again and again > closed:
+            out.append((last, item))
+    return out
 
 
 def commit_session(repo, sha, get) -> str:
@@ -237,11 +274,32 @@ def sentry_sweep(*, gh, issues, gh_issues, tag: str, latest_event, is_alarm, tit
     """File and close one pass: the plan over `issues` and `gh_issues`, each item to file read for its latest event
     (`latest_event(id)`: {} for none, None when it could not be read, and then nothing is filed for it), kept only when
     `is_alarm(issue, event)` says (alarm, why), filed as `title(issue)` / `body(issue, event)`; after `misses` failed
-    reads the rest wait for the next pass. Returns 0."""
+    reads the rest wait for the next pass. A regression (reopen_plan) still an alarm reopens its closed issue with one
+    comment naming when Sentry saw it again (0.77.0). Returns 0."""
     to_file, to_close = plan(issues, gh_issues, tag=tag, item_id=sentry_id, is_open=sentry_is_open)
+    to_reopen = reopen_plan(issues, gh_issues, tag=tag, item_id=sentry_id, is_open=sentry_is_open)
     out(f'Sentry: {sum(1 for i in issues if sentry_is_open(i))} unresolved issue(s), {len(to_file)} to file, '
-        f'{len(to_close)} to close')
+        f'{len(to_reopen)} to reopen, {len(to_close)} to close')
     missed = 0
+    for iss, s in to_reopen:
+        t = title(s)
+        if missed >= misses:
+            out(f'  WAIT   {t}: Sentry is not answering ({missed} reads failed this run); asked again next hour')
+            continue
+        event = latest_event(s['id'])
+        if event is None:
+            missed += 1
+            out(f'  WAIT   {t}: its latest event could not be read; asked again next hour')
+            continue
+        alarm, why = is_alarm(s, event)
+        if not alarm:
+            out(f'  SKIP   {t}: {why}')
+            continue
+        out(f"  REOPEN #{iss['number']} {t}: seen again {s.get('lastSeen')}")
+        if not dry:
+            gh.reopen(iss['number'], f"Reopened: Sentry saw {s.get('shortId') or s.get('id')} again at "
+                                     f"{s.get('lastSeen')} (UTC), after this issue closed, and calls it "
+                                     f"{s.get('substatus') or 'unresolved'}.")
     for s in to_file:
         t = title(s)
         if missed >= misses:

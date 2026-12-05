@@ -939,6 +939,7 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `GitHub.file(title, body)` | A new issue; its number (0 when GitHub answered none). |
 | `GitHub.close(number, why=, comment=, reason=)` | The issue closed with a comment: `comment` as given, else `<close_word> <why>.`; its state_reason `reason`, else close_reason(why): a stale close as not planned (0.72.0), every other as completed. |
 | `GitHub.comment(number, text)` | One comment on the issue (the note that its alert cleared while the ticket stays open), signed (chuang_sdlc.signature: the closer's mark stays its first words). |
+| `GitHub.reopen(number, text)` | The issue opened again with one signed comment saying why (0.77.0, SMADPickleBot #2941: a Sentry issue seen again after its issue closed), the comment first so the reopened issue's readers find the reason. |
 | `GitHub.label(number, name)` | One label added to the issue (the cleared label, so the note is written once). |
 | `act(key, inc, gh, claim)` | One incident's issue made right at once: filed (once, through `claim(id) -> bool`) while it is open and told, its open issue closed once it is Fixed or opened again, a triaged one told once that its alert cleared. Lines said. |
 | `triage_claim(number, by, store, now)` | (claimed, line) for one triage pass on an issue: a create-only record in the `triage` collection, so two passes never investigate it at once. True and `claimed #n` when this call created it; False and who holds it otherwise. `now` a callable answering epoch s… |
@@ -1031,6 +1032,7 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `marker(tag, item_id)` | The body line that ties an issue to its vendor item, `<!-- <tag>: <id> -->` (never the title, which a person or the investigator may retitle). |
 | `marked_id(tag, body)` | The vendor item id an issue body carries under `tag`, or None. |
 | `plan(items, gh_issues, tag, item_id, is_open)` | (to_file, to_close). to_file: each open item (`is_open(item)`) no issue, open or closed, carries the marker of. to_close: (issue, the item's status) for each OPEN marked issue whose item is known and no longer open. `item_id` gives an item's id as the marker… |
+| `reopen_plan(items, gh_issues, tag, item_id, is_open, seen=)` | (issue, item) for each open item whose marked issues are all closed and that was seen again after the newest of them closed (`seen(item)` against the issue's `closed_at`): a regression (0.77.0, SMADPickleBot #2941). An item with an open marked issue, one neve… |
 | `commit_session(repo, sha, get)` | The `Session:` trailer of a commit (who pushed it), read with `get('/repos/<repo>/commits/<sha>')`; '' when the commit has none or cannot be read (no token, no such commit, GitHub down: not known). |
 | `close_all(gh, to_close, vendor, noun, dry, out=)` | Close each (issue, status) with the host's one comment, `Closed by the Workflow Watchdog: the <noun> is <status> in <vendor>.`; a dry run prints the plan alone. |
 | `sentry_is_open(issue, states=)` | Whether Sentry still shows the issue as unresolved. |

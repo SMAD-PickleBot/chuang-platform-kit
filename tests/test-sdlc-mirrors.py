@@ -41,6 +41,9 @@ class Issues:
     def close(self, number, comment=''):
         self.calls.append(('close', number, comment))
 
+    def reopen(self, number, text):
+        self.calls.append(('reopen', number, text))
+
 
 TOKEN = 'ghp_' + 'c' * 36
 OPEN = {'id': '11', 'shortId': 'APP-1', 'status': 'unresolved', 'title': 'Boom', 'project': {'slug': 'app'}}
@@ -77,6 +80,39 @@ M.sentry_sweep(gh=gh, issues=[OPEN], gh_issues=[], tag='sentry-issue', latest_ev
                is_alarm=lambda i, e: (False, 'a developer\'s machine'), title=lambda i: i['id'],
                body=lambda i, e: 'b', misses=3, dry=False, out=out.append)
 check('a non-alarm is skipped with its reason', (gh.calls, out[-1]), ([], "  SKIP   11: a developer's machine"))
+
+# -- 0.77.0 (SMADPickleBot #2941): a regression reopens its closed issue -------------------------------------------
+BACK = dict(OPEN, id='21', shortId='API-1C', lastSeen='2026-12-05T18:27:16Z', substatus='regressed')
+CLOSED_21 = {'number': 2908, 'state': 'closed', 'closed_at': '2026-12-04T03:44:39Z', 'body': M.marker('sentry-issue', 21)}
+rp = lambda items, issues: [(i['number'], s['id']) for i, s in M.reopen_plan(  # noqa: E731
+    items, issues, tag='sentry-issue', item_id=M.sentry_id, is_open=M.sentry_is_open)]
+check('the positive case: an unresolved issue seen after its closed issue closed reopens that issue, never files',
+      (rp([BACK], [CLOSED_21]),
+       [i['id'] for i in M.plan([BACK], [CLOSED_21], tag='sentry-issue', item_id=M.sentry_id, is_open=M.sentry_is_open)[0]]),
+      ([(2908, '21')], []))
+check('  seen before the close, an open sibling, a resolved item, an unreadable stamp, no marked issue: nothing',
+      (rp([dict(BACK, lastSeen='2026-12-04T03:00:00Z')], [CLOSED_21]),
+       rp([BACK], [CLOSED_21, dict(CLOSED_21, number=2950, state='open')]),
+       rp([dict(BACK, status='resolved')], [CLOSED_21]),
+       rp([dict(BACK, lastSeen='soon')], [CLOSED_21]),
+       rp([BACK], [])), ([], [], [], [], []))
+check('  the newest close is the one measured against',
+      rp([BACK], [dict(CLOSED_21, number=100, closed_at='2026-11-01T00:00:00Z'),
+                  dict(CLOSED_21, closed_at='2026-12-05T19:00:00Z')]), [])
+gh, out = Issues(), []
+M.sentry_sweep(gh=gh, issues=[BACK], gh_issues=[CLOSED_21], tag='sentry-issue', latest_event=lambda n: {},
+               is_alarm=lambda i, e: (True, ''), title=lambda i: M.sentry_title(i, 'Sentry issue '),
+               body=lambda i, e: 'b', misses=3, dry=False, out=out.append)
+check('  the sweep reopens it once, with when Sentry saw it again, and files nothing',
+      (gh.calls, out[0]),
+      ([('reopen', 2908, 'Reopened: Sentry saw API-1C again at 2026-12-05T18:27:16Z (UTC), after this issue closed, '
+                         'and calls it regressed.')],
+       'Sentry: 1 unresolved issue(s), 0 to file, 1 to reopen, 0 to close'))
+gh = Issues()
+M.sentry_sweep(gh=gh, issues=[BACK], gh_issues=[CLOSED_21], tag='sentry-issue', latest_event=lambda n: {},
+               is_alarm=lambda i, e: (False, 'not production'), title=lambda i: i['id'], body=lambda i, e: 'b',
+               misses=3, dry=False, out=out.append)
+check('  a regression that is no alarm reopens nothing', (gh.calls, out[-1]), ([], '  SKIP   21: not production'))
 
 check('the commit session', (M.commit_session('o/r', 'abc', lambda p: {'commit': {'message': 's\n\nSession: Snow White\n'}}),
                              M.commit_session('o/r', 'abc', lambda p: (_ for _ in ()).throw(OSError())),

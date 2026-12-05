@@ -336,6 +336,12 @@ class GitHub:
         (chuang_sdlc.signature: the closer's mark stays its first words)."""
         self._call('POST', f'/repos/{self.repo}/issues/{number}/comments', {'body': _signature.sign(text)})
 
+    def reopen(self, number: int, text: str) -> None:
+        """The issue opened again with one signed comment saying why (0.77.0, SMADPickleBot #2941: a Sentry issue
+        seen again after its issue closed), the comment first so the reopened issue's readers find the reason."""
+        self._call('POST', f'/repos/{self.repo}/issues/{number}/comments', {'body': _signature.sign(text)})
+        self._call('PATCH', f'/repos/{self.repo}/issues/{number}', {'state': 'open'})
+
     def label(self, number: int, name: str) -> None:
         """One label added to the issue (the cleared label, so the note is written once)."""
         self._call('POST', f'/repos/{self.repo}/issues/{number}/labels', {'labels': [name]})

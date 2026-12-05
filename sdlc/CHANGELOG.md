@@ -3,6 +3,17 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.77.0 - 2026-12-05 PT
+
+Additive; no host call site has to change. A host's issue client used with `mirrors.sentry_sweep` needs a `reopen(number,
+text)`; `alerts.GitHub` has one. **A Sentry issue seen again after its GitHub issue closed reopens that issue**
+(SMADPickleBot #2941; Gene, 12/5/26 12:26 PM PT, on SMAD-API-1C's regression: "are sentry alerts making it through the
+alert pipeline, ticket getting created and worked on to resolution?"). `mirrors.plan` counted a closed issue as handled
+and left a regression to be "reopened by hand", which nobody did, so the regression reached no one. `mirrors.reopen_plan`
+lists each unresolved item whose marked issues are all closed and whose `lastSeen` is after the newest close;
+`sentry_sweep` reopens each one still an alarm with one comment saying when Sentry saw it again, and says `N to reopen`
+on its first line.
+
 ## 0.76.0 - 2026-12-04 PT
 
 Additive; no host call site has to change, and a host that wants the fix passes `entered=True` on a Status move. **A
