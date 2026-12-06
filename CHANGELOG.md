@@ -2,6 +2,15 @@
 
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change.
 
+## 0.63.0 - 2026-12-05 PT
+
+**`google_auth.sign_jwt` and `firebase_custom_token`: a service signs a JWT, and mints a Firebase custom token, with no key**
+(SMADPickleBot #2956; Gene, 12/5/26 10:37 PM PT: Firebase sign-in from Clerk, so live signals can carry member data).
+`sign_jwt(account, payload)` is IAM Credentials' signJwt on the source's token, as `impersonate` and `id_token` already
+call it; a service signing as itself needs Token Creator on its own account. `firebase_custom_token(account, uid,
+claims)` builds the Firebase Admin SDK's payload (iss and sub the account, Identity Toolkit's audience, at most an hour,
+reserved claim names and claims over 1000 bytes refused) and returns (token, expiry). Nothing changes for existing callers.
+
 ## 0.62.0 - 2026-12-05 PT
 
 **`greenapi` has no default host: every call goes to `GREENAPI_API_URL`, and an unset one calls nothing**

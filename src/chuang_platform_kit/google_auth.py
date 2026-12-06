@@ -320,6 +320,45 @@ def id_token(audience: str, impersonate_account: str = '', source=None, opener=N
         return ''
 
 
+def sign_jwt(account: str, payload: dict, source=None, opener=None, timeout: float = 10) -> str:
+    """`payload` signed as a JWT by the service account `account` (its email), through IAM Credentials' signJwt on
+    `source`'s token (`access_token` by default; a service signing as itself needs Token Creator on its own account).
+    No key ever leaves Google. Raises TokenFailed, never with a token in its text."""
+    signed = _iam(account, 'signJwt', {'payload': json.dumps(payload, separators=(',', ':'))}, source, opener,
+                  timeout).get('signedJwt') or ''
+    if not signed:
+        raise TokenFailed('IAM Credentials gave no signed JWT')
+    return signed
+
+
+FIREBASE_AUDIENCE = 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit'
+FIREBASE_TOKEN_SECONDS = 3600   # Firebase's own limit on a custom token's life
+
+
+def firebase_custom_token(account: str, uid: str, claims: dict = None, source=None, opener=None, now=None,
+                          lifetime: int = FIREBASE_TOKEN_SECONDS) -> tuple:
+    """(a Firebase Authentication custom token for `uid`, its expiry in epoch seconds), signed by `account` through
+    sign_jwt, as the Firebase Admin SDK makes one without a key: iss and sub the account, aud Identity Toolkit, `claims`
+    (plain JSON, under 1000 bytes, Firebase's own reserved names refused) copied into the user's ID token, where
+    security rules read them as request.auth.token.<name>. `lifetime` at most an hour. A client signs in with it
+    (signInWithCustomToken). Raises TokenFailed or ValueError."""
+    if not uid or len(uid) > 128:
+        raise ValueError('a Firebase uid is 1 to 128 characters')
+    claims = dict(claims or {})
+    reserved = {'acr', 'amr', 'at_hash', 'aud', 'auth_time', 'azp', 'cnf', 'c_hash', 'exp', 'firebase', 'iat', 'iss',
+                'jti', 'nbf', 'nonce', 'sub'} & set(claims)
+    if reserved:
+        raise ValueError(f'reserved Firebase claim(s): {", ".join(sorted(reserved))}')
+    if len(json.dumps(claims)) > 1000:
+        raise ValueError('Firebase custom claims are limited to 1000 bytes')
+    iat = int(now if now is not None else time.time())
+    exp = iat + max(1, min(int(lifetime), FIREBASE_TOKEN_SECONDS))
+    payload = {'iss': account, 'sub': account, 'aud': FIREBASE_AUDIENCE, 'iat': iat, 'exp': exp, 'uid': uid}
+    if claims:
+        payload['claims'] = claims
+    return sign_jwt(account, payload, source=source, opener=opener), exp
+
+
 def adc_token(scopes=None, fallback=None, default=None, request=None) -> str:
     """Application Default Credentials' access token for `scopes` (a scope or a list; cloud-platform by default),
     refreshed: a job's service account on Google Cloud, `gcloud auth application-default login` on a desktop, a key

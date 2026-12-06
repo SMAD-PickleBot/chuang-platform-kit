@@ -548,6 +548,49 @@ check("  adc_token() takes the fallback, authorized_session() the TokenSession",
       (G.adc_token(default=_default(_ADC()), fallback=lambda: 'gc'), type(G.authorized_session(default=_default(_ADC()))).__name__,
        G.authorized_session(default=_default(_ADC()), fallback=False)), ('gc', 'TokenSession', None))
 
+print("sign_jwt() and firebase_custom_token(): IAM Credentials' signJwt, no key; a Firebase custom token's payload")
+_jwt_sent = []
+
+
+def _sign_ok(req, timeout=None):
+    _jwt_sent.append((req.full_url, json.loads(req.data.decode())))
+    return Resp({'keyId': 'k1', 'signedJwt': 'aaa.bbb.ccc'})
+
+
+tok, exp = G.firebase_custom_token('api@p.iam.gserviceaccount.com', 'user_2abc', {'league': 'smad', 'admin': True},
+                                   source=lambda: 'src', opener=_sign_ok, now=1_800_000_000)
+url, body = _jwt_sent[-1]
+payload = json.loads(body['payload'])
+check("the positive case: signed by signJwt as the account, Firebase's audience, an hour, the uid and its claims",
+      (tok, exp, url.endswith('/serviceAccounts/api@p.iam.gserviceaccount.com:signJwt'), payload),
+      ('aaa.bbb.ccc', 1_800_003_600, True,
+       {'iss': 'api@p.iam.gserviceaccount.com', 'sub': 'api@p.iam.gserviceaccount.com', 'aud': G.FIREBASE_AUDIENCE,
+        'iat': 1_800_000_000, 'exp': 1_800_003_600, 'uid': 'user_2abc', 'claims': {'league': 'smad', 'admin': True}}))
+check("  a lifetime above Firebase's hour is cut to it; no claims sends none",
+      (G.firebase_custom_token('a@p.iam.gserviceaccount.com', 'u', source=lambda: 's', opener=_sign_ok, now=0, lifetime=99999)[1],
+       'claims' in json.loads(_jwt_sent[-1][1]['payload'])), (3600, False))
+for bad, words in ((lambda: G.firebase_custom_token('a', '', source=lambda: 's', opener=_sign_ok), '1 to 128'),
+                   (lambda: G.firebase_custom_token('a', 'u', {'aud': 'x'}, source=lambda: 's', opener=_sign_ok), 'reserved'),
+                   (lambda: G.firebase_custom_token('a', 'u', {'x': 'y' * 1001}, source=lambda: 's', opener=_sign_ok), '1000 bytes')):
+    try:
+        bad()
+        said = ''
+    except ValueError as e:
+        said = str(e)
+    check(f"  refused before any call: {words}", words in said, True)
+
+
+def _sign_refused(req, timeout=None):
+    raise urllib.error.HTTPError(req.full_url, 403, 'denied', {}, io.BytesIO(b'{"error": {"message": "Permission iam.serviceAccounts.signJwt denied"}}'))
+
+
+try:
+    G.sign_jwt('a@p.iam.gserviceaccount.com', {'x': 1}, source=lambda: 's', opener=_sign_refused)
+    said = ''
+except G.TokenFailed as e:
+    said = str(e)
+check("  a refusal is TokenFailed with Google's words", said, 'IAM Credentials answered HTTP 403: Permission iam.serviceAccounts.signJwt denied')
+
 G.log.removeHandler(handler)
 print()
 print(f"{len(fails)} failure(s)" + (":" if fails else ""))
