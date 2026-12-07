@@ -1,0 +1,49 @@
+'use strict';
+// The log shipper's pure parts: which lines leave the box, what is cut from them, and the write's shape.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const S = require('../src/ship-logs');
+
+test('a structured line is sent with its severity, and its digits are cut', () => {
+  const got = S.entry(JSON.stringify({ level: 40, time: 1796676049000, pid: 1059, hostname: 'wa-gateway',
+    method: 'sendMessage', err: 'bad-request', stack: ['at relay (15550002222@s.whatsapp.net)'], msg: 'refused' }));
+  assert.deepEqual(got, { severity: 'WARNING',
+    payload: { method: 'sendMessage', err: 'bad-request', stack: ['at relay (<n>@s.whatsapp.net)'], message: 'refused' } });
+  assert.equal(S.entry('{"level":50,"msg":"start failed"}').severity, 'ERROR');
+  assert.equal(S.entry('{"level":30,"msg":"answered","method":"sendMessage"}').severity, 'INFO');
+});
+
+test('anything that is not the gateway\'s structured log never leaves the box', () => {
+  for (const line of ['Closing session: SessionEntry {', '  remoteIdentityKey: <Buffer 05 e6 8f>', '}', '',
+                      '{not json', '[1,2]', '"text"', '{"msg":"no level"}', '{"level":99,"msg":"unknown level"}']) {
+    assert.equal(S.entry(line), null, line);
+  }
+});
+
+test('a long line is cut, and its message kept', () => {
+  const got = S.entry(JSON.stringify({ level: 50, msg: 'boom', trace: 'x'.repeat(9000) }));
+  assert.equal(got.payload.message, 'boom');
+  assert.equal(got.payload.cut.length, S.MAX_CHARS);
+});
+
+test('scrub cuts every run of six or more digits, at any depth, and leaves the rest', () => {
+  assert.deepEqual(S.scrub({ a: 'id 123456 and 12345', b: [{ c: '15550002222:28@lid' }], n: 7, t: true, z: null }),
+    { a: 'id <n> and 12345', b: [{ c: '<n>:28@lid' }], n: 7, t: true, z: null });
+});
+
+test('the write names the log and carries each entry\'s severity and payload', async () => {
+  const conf = { project: 'p', name: 'wa-gateway', service: 'wa-gateway', region: 'us-west1' };
+  const batch = [S.entry('{"level":50,"msg":"start failed"}')];
+  const body = S.body(batch, conf);
+  assert.equal(body.logName, 'projects/p/logs/wa-gateway');
+  assert.equal(body.resource.labels.service_name, 'wa-gateway');
+  assert.deepEqual(body.entries, [{ severity: 'ERROR', jsonPayload: { message: 'start failed' } }]);
+  const calls = [];
+  const fetcher = async (url, opts) => {
+    calls.push([url.split('?')[0], opts.method || 'GET', opts.headers.Authorization || opts.headers['Metadata-Flavor']]);
+    return { ok: true, status: 200, json: async () => ({ access_token: 'tok' }) };
+  };
+  await S.send(batch, conf, fetcher);
+  assert.deepEqual(calls.map((c) => [c[1], c[2]]), [['GET', 'Google'], ['POST', 'Bearer tok']]);
+  await assert.rejects(S.send(batch, conf, async () => ({ ok: false, status: 403, json: async () => ({}) })), /no token \(403\)/);
+});
