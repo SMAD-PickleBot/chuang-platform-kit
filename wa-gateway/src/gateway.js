@@ -5,8 +5,8 @@
 // Configuration, all from the environment (nothing project-specific in code):
 //   WA_GATEWAY_INSTANCE       the instance id callers put in the path (`/waInstance<id>/...`); unset, any id is taken
 //   WA_GATEWAY_TOKEN          the token callers put in the path; a request with another is refused, 401
-//   WA_GATEWAY_TOKEN_OLD      the token's value from before a rotation, taken beside it until every caller holds
-//                             the new one; unset, only WA_GATEWAY_TOKEN is taken
+//   WA_GATEWAY_TOKEN_ALSO     a second value taken beside it while the token is rotated (the new one first, then
+//                             the old); unset, only WA_GATEWAY_TOKEN is taken
 //   WA_GATEWAY_PORT           default 8790; WA_GATEWAY_BIND default 127.0.0.1 (a host that must reach it from a
 //                             container binds 0.0.0.0 on a private network, never a public address)
 //   WA_GATEWAY_DIR            the device's keys and the journal; default ~/.wa-gateway. Whoever holds it can read and
@@ -31,7 +31,7 @@ const { Journal } = require('./journal');
 const CONF = {
   instance: process.env.WA_GATEWAY_INSTANCE || '',
   token: process.env.WA_GATEWAY_TOKEN || '',
-  tokenOld: process.env.WA_GATEWAY_TOKEN_OLD || '',
+  tokenAlso: process.env.WA_GATEWAY_TOKEN_ALSO || '',
   port: Number(process.env.WA_GATEWAY_PORT) || 8790,
   bind: process.env.WA_GATEWAY_BIND || '127.0.0.1',
   dir: process.env.WA_GATEWAY_DIR || path.join(os.homedir(), '.wa-gateway'),
@@ -42,12 +42,12 @@ const CONF = {
 };
 const log = pino({ level: process.env.WA_GATEWAY_LOG || 'info' });
 
-// Whether `given` is the gateway's token or its value from before a rotation, each compared in constant time.
+// Whether `given` is the gateway's token or its second value during a rotation, each compared in constant time.
 function tokenFits(given) {
   const crypto = require('crypto');
   const digest = (text) => crypto.createHash('sha256').update(String(text)).digest();
   let fits = false;
-  for (const known of [CONF.token, CONF.tokenOld]) {
+  for (const known of [CONF.token, CONF.tokenAlso]) {
     if (known && crypto.timingSafeEqual(digest(given), digest(known))) fits = true;
   }
   return fits;
