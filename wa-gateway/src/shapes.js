@@ -87,7 +87,7 @@ function requireText(v, name) {
 function groupData(meta) {
   return {
     groupId: meta.id,
-    owner: toChatId(meta.owner || ''),
+    owner: toChatId(meta.ownerPn || meta.owner || ''),   // Baileys 7: owner is WhatsApp's own id, ownerPn the phone
     subject: meta.subject || '',
     creation: meta.creation || 0,
     participants: (meta.participants || []).map((p) => ({
