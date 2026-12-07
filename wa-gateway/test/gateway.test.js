@@ -42,7 +42,7 @@ test('the positive case: sendMessage answers {idMessage} and sends the words to 
   const r = await call('sendMessage', { chatId: '15550002222@c.us', message: 'hello' });
   assert.equal(r.status, 200);
   assert.equal(r.body.idMessage, 'ID1');
-  assert.deepEqual(sent.at(-1), { jid: '15550002222@s.whatsapp.net', content: { text: 'hello' } });
+  assert.deepEqual(sent.at(-1), { jid: '15550002222@s.whatsapp.net', content: { text: 'hello', linkPreview: null } });
 });
 
 test('during a rotation the old token is taken beside the new one, and only once it is configured', async () => {
@@ -91,6 +91,25 @@ test('getGroupData, addGroupParticipant and getStateInstance answer in GREEN-API
   assert.equal((await call('getGroupData', { groupId: GROUP })).body.participants[0].isAdmin, true);
   assert.deepEqual((await call('addGroupParticipant', { groupId: GROUP, participantChatId: '15550003333@c.us' })).body, { addParticipant: true });
   assert.deepEqual((await call('getStateInstance', null, { verb: 'GET' })).body, { stateInstance: 'authorized' });
+});
+
+test('a refused call says the step and WhatsApp\'s answer, and never a chat id', () => {
+  const e = Object.assign(new Error('bad-request'), {
+    output: { statusCode: 400 },
+    data: { tag: 'iq', attrs: { type: 'error', from: '15550002222@s.whatsapp.net' },
+            content: [{ tag: 'error', attrs: { code: '400', text: 'bad-request' }, content: Buffer.from('k') }] },
+  });
+  e.stack = 'Error: bad-request\n    at assertSessions (messages-send.js:10:5)\n    at relayMessage (messages-send.js:20:9)\n'
+    + '    at sendTo 15550002222 (x.js:1:1)';
+  const got = gw.why(e);
+  assert.equal(got.err, 'bad-request');
+  assert.equal(got.code, 400);
+  assert.match(got.answer, /"code":"400","text":"bad-request"/);
+  assert.match(got.answer, /<bytes>/);
+  assert.equal(got.stack[0], 'at assertSessions (messages-send.js:10:5)');
+  assert.doesNotMatch(JSON.stringify(got), /15550002222/);
+  assert.deepEqual(gw.why(new Error('not connected')).err, 'not connected');
+  assert.deepEqual(gw.why(Object.assign(new Error('x'), { stack: undefined })), { err: 'x' });
 });
 
 test('not connected: a send is 503, the state still answers', async () => {

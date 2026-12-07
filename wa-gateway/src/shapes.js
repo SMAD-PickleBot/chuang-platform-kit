@@ -33,7 +33,12 @@ function toChatId(jid) {
 const METHODS = {
   sendMessage: (b) => {
     requireText(b.message, 'message');
-    return { op: 'send', jid: toJid(b.chatId), content: { text: b.message }, quoted: b.quotedMessageId || null };
+    // linkPreview null: Baileys otherwise fetches every address in the text to draw a preview, through
+    // link-preview-js, which this gateway does not install; each send then logged "url generation failed" and went
+    // with no preview anyway (SMADPickleBot #3013, 66 of 66 sends on 12/7/26). No preview is what members have had
+    // since the gateway took over, now on purpose and with no fetch from the VM.
+    return { op: 'send', jid: toJid(b.chatId), content: { text: b.message, linkPreview: null },
+             quoted: b.quotedMessageId || null };
   },
   sendFileByUrl: (b) => {
     if (!b.urlFile) throw new Error('urlFile is required');

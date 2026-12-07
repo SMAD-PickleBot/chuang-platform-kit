@@ -8,7 +8,7 @@ const ME = '15550001111:28@s.whatsapp.net';
 
 test('the positive case: sendMessage is a send of its words to the chat', () => {
   assert.deepEqual(S.METHODS.sendMessage({ chatId: '15550002222@c.us', message: 'hi' }),
-    { op: 'send', jid: '15550002222@s.whatsapp.net', content: { text: 'hi' }, quoted: null });
+    { op: 'send', jid: '15550002222@s.whatsapp.net', content: { text: 'hi', linkPreview: null }, quoted: null });
 });
 
 test('ids: a group id stays, @c.us becomes @s.whatsapp.net and back, a device suffix is dropped', () => {

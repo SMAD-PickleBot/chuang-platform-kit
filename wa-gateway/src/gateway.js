@@ -152,6 +152,28 @@ async function post(body) {
   log.error({ type: body.typeWebhook, id: body.idMessage }, 'webhook lost an event after 3 tries');
 }
 
+// --- why a call was refused ---------------------------------------------------------------------------------------
+
+/** What a refused call says in the log (SMADPickleBot #3013): the error's message, its status when it carries one
+ *  (Baileys' Boom), WhatsApp's own answer when Baileys attached it (`data`, the stanza, its bytes named and not
+ *  shown), and the first frames of the stack, which name the step that failed. Never a chat id: every run of six or
+ *  more digits is cut, in all of them. On 12/7/26 37 sends were refused as "bad-request" and the log held that word
+ *  alone, so the step WhatsApp refused could not be told. */
+function why(e) {
+  const scrub = (s) => String(s == null ? '' : s).replace(/\d{6,}/g, '<n>');
+  const bytes = (k, v) => ((v && v.type === 'Buffer') || v instanceof Uint8Array ? '<bytes>' : v);
+  const out = { err: scrub(e && e.message) };
+  const code = e && e.output && e.output.statusCode;
+  if (code) out.code = code;
+  if (e && e.data && typeof e.data === 'object') {
+    try { out.answer = scrub(JSON.stringify(e.data, bytes)).slice(0, 600); } catch (_) { out.answer = 'unreadable'; }
+  } else if (e && e.data != null) {
+    out.answer = scrub(e.data).slice(0, 200);
+  }
+  if (e && e.stack) out.stack = scrub(e.stack).split('\n').slice(1, 7).map((l) => l.trim());
+  return out;
+}
+
 // --- carrying out a plan -----------------------------------------------------------------------------------------
 
 async function carry(plan) {
@@ -248,7 +270,7 @@ async function handle(req, res) {
     log.info({ method }, 'answered');   // the method alone: never a chat id or words
     return send(res, 200, out);
   } catch (e) {
-    log.warn({ method, err: e.message }, 'refused');
+    log.warn({ method, ...why(e) }, 'refused');   // the step and WhatsApp's answer, never a chat id (why)
     return send(res, e.status || 500, { message: e.message });
   }
 }
@@ -263,4 +285,4 @@ if (require.main === module) {
   start().catch((e) => { log.error({ err: e.message }, 'start failed'); process.exit(1); });
 }
 
-module.exports = { handle, carry, CONF, state, journal };
+module.exports = { handle, carry, CONF, state, journal, why };
