@@ -2,7 +2,7 @@
 WhatsApp Message Schema for Pub/Sub Event-Driven Architecture
 
 Defines the standard message envelope for all WhatsApp messages sent via Pub/Sub.
-This decouples message senders from GREEN-API implementation details.
+This decouples message senders from the gateway implementation details.
 """
 
 import json
@@ -49,7 +49,7 @@ class WhatsAppMessage:
         delete_of: The WhatsApp id of the message taken out of the chat for everyone (for DELETE type; `content`
             is not used). The sending account's own message, or anyone's in a group it administers.
         quoted_id: The WhatsApp id of the message this one answers (TEXT_GROUP, TEXT_DM and IMAGE; 0.61.0): the
-            sender passes it as GREEN-API's quotedMessageId, so WhatsApp shows it as a reply to that message.
+            sender passes it as the gateway's quotedMessageId, so WhatsApp shows it as a reply to that message.
     """
     message_type: MessageType
     recipient_id: str
@@ -268,7 +268,7 @@ def create_edit(
 ) -> WhatsAppMessage:
     """Create new words for a message the sending account sent itself (0.57.0): `text` in place of the words of the
     message whose WhatsApp id is `message_id` in `chat_id`. WhatsApp makes an edit only within 15 minutes of the
-    message's sending (greenapi.EDIT_WINDOW_SECONDS), words only, and tells the chat nothing new. correlation_id is
+    message's sending (wa_gateway.EDIT_WINDOW_SECONDS), words only, and tells the chat nothing new. correlation_id is
     the sender's dedup key: make it differ per edit, or a second edit of the same message is dropped as a duplicate."""
     return WhatsAppMessage(
         message_type=MessageType.EDIT,

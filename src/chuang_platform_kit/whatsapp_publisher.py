@@ -2,7 +2,7 @@
 WhatsApp Message Publisher for Pub/Sub Event-Driven Architecture
 
 Provides fire-and-forget publishing of WhatsApp messages to Pub/Sub.
-Clients call these functions without needing GREEN-API knowledge.
+Clients call these functions without needing the gateway knowledge.
 
 Usage:
     from chuang_platform_kit.whatsapp_publisher import send_dm, send_group_message
@@ -54,7 +54,7 @@ def publish_whatsapp_message(message: WhatsAppMessage) -> str:
     Publish a WhatsApp message to Pub/Sub for async delivery.
 
     Fire-and-forget pattern - returns immediately without waiting for delivery.
-    The consumer Cloud Function handles actual sending via GREEN-API.
+    The consumer Cloud Function handles actual sending via the gateway.
 
     Args:
         message: WhatsAppMessage to send
@@ -139,7 +139,7 @@ def send_group_message(
 ) -> str:
     """
     Send a message to a group chat; with `quoted_id`, the WhatsApp id of the message it answers, as a reply to it
-    (0.61.0; the host's sender passes it as GREEN-API's quotedMessageId).
+    (0.61.0; the host's sender passes it as the gateway's quotedMessageId).
 
     Args:
         group_id: WhatsApp group ID (e.g., "123456789@g.us")
@@ -170,7 +170,7 @@ def send_poll(
     Create a poll in a group chat.
 
     Note: For polls where you need the poll ID for vote tracking,
-    use direct GREEN-API calls instead. Signature/joke not applicable to polls.
+    use direct the gateway calls instead. Signature/joke not applicable to polls.
 
     Args:
         group_id: WhatsApp group ID
@@ -255,7 +255,7 @@ def send_edit(
     """
     Change the words of a message the sending account sent itself (0.57.0).
 
-    WhatsApp makes the edit only within 15 minutes of the message's sending (greenapi.EDIT_WINDOW_SECONDS), words
+    WhatsApp makes the edit only within 15 minutes of the message's sending (wa_gateway.EDIT_WINDOW_SECONDS), words
     only, and sends the chat no new notification; a host counts the window before it asks.
 
     Args:

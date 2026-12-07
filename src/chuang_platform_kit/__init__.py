@@ -13,7 +13,7 @@ copying files. Nothing in here knows about pickleball, a league or a sheet:
   whatsapp_publisher publish a WhatsApp message to Pub/Sub with a deterministic correlation id
   pubsub             Pub/Sub without the client library: a REST publish, one token chain, an event envelope, a
                      delivery decoder
-  greenapi           the GREEN-API transport: send, poll the instance state, retry a connect timeout
+  wa_gateway           the client of the host's own WhatsApp gateway: send, poll the instance state, retry a connect timeout
   email_notify       send mail through Gmail, redacted, with a throttle for repeated notices
   clock              the kit's time zone (CHUANG_PLATFORM_TZ, Pacific by default)
   monitoring         errors and traces to Sentry, scrubbed, a no-op without a DSN (the `monitoring` extra)
@@ -99,4 +99,4 @@ copying files. Nothing in here knows about pickleball, a league or a sheet:
 Every version is tagged; a host pins `chuang-platform-kit @ git+https://github.com/genechuang/chuang-platform-kit@v<tag>`,
 or, in an image with no git, `chuang-platform-kit @ https://github.com/genechuang/chuang-platform-kit/archive/refs/tags/v<tag>.tar.gz`.
 """
-__version__ = '0.63.1'
+__version__ = '0.64.0'

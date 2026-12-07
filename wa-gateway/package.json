@@ -2,7 +2,7 @@
   "name": "chuang-wa-gateway",
   "version": "0.1.0",
   "private": true,
-  "description": "GREEN-API's REST shapes over Baileys: a self-hosted WhatsApp gateway a host swaps in by GREENAPI_API_URL",
+  "description": "GREEN-API's REST shapes over Baileys: a self-hosted WhatsApp gateway a host swaps in by WA_GATEWAY_URL",
   "main": "src/gateway.js",
   "license": "MIT",
   "engines": { "node": ">=20" },

@@ -97,7 +97,7 @@ check("missing: ImportError naming only what is missing", raised, 'not installed
 print("\n-- the kit's own modules pay for no Google library at import")
 HEAVY = ('google.api_core', 'googleapiclient.discovery', 'google.cloud.firestore', 'google.cloud.pubsub_v1')
 for mod in ('redact', 'cloud_logging', 'phone_utils', 'request_scope', 'whatsapp_message',
-            'whatsapp_publisher', 'greenapi', 'email_notify', 'clock'):
+            'whatsapp_publisher', 'wa_gateway', 'email_notify', 'clock'):
     importlib.import_module(f'chuang_platform_kit.{mod}')
     check(f"chuang_platform_kit.{mod} imports none of {', '.join(HEAVY)}", [h for h in HEAVY if h in sys.modules], [])
 # (Which host entry points stay light is each host's own check -- SMADPickleBot's

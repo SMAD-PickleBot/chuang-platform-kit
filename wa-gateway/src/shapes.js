@@ -1,7 +1,7 @@
 // The GREEN-API shapes, spoken over Baileys: pure translations with no socket, so each is tested alone.
 //
-// A host that calls GREEN-API through the kit's Python `greenapi` module swaps to this gateway by one setting,
-// GREENAPI_API_URL (`greenapi.api_host`), with no caller changed: the gateway answers GREEN-API's own paths
+// A host that calls GREEN-API through the kit's Python `wa_gateway` module swaps to this gateway by one setting,
+// WA_GATEWAY_URL (`wa_gateway.api_host`), with no caller changed: the gateway answers GREEN-API's own paths
 // (`/waInstance<id>/<method>/<token>`), request bodies and response shapes, and posts incoming events to the host's
 // webhook in GREEN-API's webhook JSON. Nothing here names a project.
 'use strict';

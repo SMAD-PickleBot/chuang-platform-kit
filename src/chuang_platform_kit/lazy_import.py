@@ -1,7 +1,7 @@
 """A module imported on first use, not at import time.
 
 `requests` costs ~0.25 s to import on the desktop (0.43 s for the whole shared
-package before this). weather.py and greenapi.py imported it at the top, so every
+package before this). weather.py and wa_gateway.py imported it at the top, so every
 test suite that touched the formatters paid for a library it never calls, and a
 Cloud Function cold start paid for it before its first line ran (2026-10-02 PT:
 the test-coverage push added 29 suites, and CI runs them on two cores).

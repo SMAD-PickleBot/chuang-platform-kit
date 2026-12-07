@@ -19,7 +19,7 @@ takes it as a parameter or reads a documented environment variable
 Every module and public name is in `KIT-REGISTRY.md` (generated; below); the list here is a few of them, never the
 whole kit. Modules include: `redact`, `cloud_logging`, `lazy_import`, `phone_utils`,
 `request_scope`, `whatsapp_message`, `whatsapp_publisher`, `pubsub` (every
-publish, over REST: no host needs google-cloud-pubsub), `greenapi`,
+publish, over REST: no host needs google-cloud-pubsub), `wa_gateway`,
 `email_notify`, `clock`, `monitoring` (the only importer of sentry_sdk). git's pre-push gate is not here: it is
 claude-shared's `hooks/push_gate.py` alone since 0.26.0 (SMADPickleBot #1019), every host's hook calling it. The host projects' own rules about them (every
 WhatsApp send through the publisher, every log line through `setup_logging()`,

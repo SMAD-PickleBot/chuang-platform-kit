@@ -4,13 +4,13 @@ A self-hosted WhatsApp gateway that speaks **GREEN-API's REST shapes over [Baile
 (WhatsApp's multi-device protocol from Node, no browser), linked as one device of your own WhatsApp number. No third
 party carries the messages and nothing is billed.
 
-A host already on the kit's Python `greenapi` module swaps to it with **one setting and no code change**:
+A host already on the kit's Python `wa_gateway` module swaps to it with **one setting and no code change**:
 
 ```
-GREENAPI_API_URL=http://127.0.0.1:8790
+WA_GATEWAY_URL=http://127.0.0.1:8790
 ```
 
-`greenapi.api_host()` reads that variable, so every `send_message`, `send_reaction`, `delete_message`,
+`wa_gateway.api_host()` reads that variable, so every `send_message`, `send_reaction`, `delete_message`,
 `get_group_data`, `get_state_instance` and the rest go to the gateway on the same `/waInstance<id>/<method>/<token>`
 paths, with the same bodies and answers.
 

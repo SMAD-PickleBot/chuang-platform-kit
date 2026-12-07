@@ -1,6 +1,6 @@
 // The WhatsApp gateway: GREEN-API's REST shapes over Baileys (WhiskeySockets/Baileys, WhatsApp's multi-device
 // protocol, no browser), linked as one device of the host's own WhatsApp number. A host on the kit's Python
-// `greenapi` module points GREENAPI_API_URL here and changes nothing else (README.md).
+// `wa_gateway` module points WA_GATEWAY_URL here and changes nothing else (README.md).
 //
 // Configuration, all from the environment (nothing project-specific in code):
 //   WA_GATEWAY_INSTANCE       the instance id callers put in the path (`/waInstance<id>/...`); unset, any id is taken

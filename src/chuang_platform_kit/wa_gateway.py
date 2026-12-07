@@ -1,11 +1,9 @@
-"""GREEN-API helper functions - shared between webhook, Cloud Functions, and CLI.
+"""The client of the host's own WhatsApp gateway (wa-gateway/ in this repository: Baileys behind a small REST
+API): send, read a group, poll the link's state, retry a connect timeout, never log the URL (the token is in
+its path). Every call goes to the address in WA_GATEWAY_URL; callers supply the gateway's instance id and token.
 
-Provides reusable wrappers around GREEN-API REST endpoints.
-Callers supply their own instance_id and api_token (from env vars or Secret Manager).
-
-Usage:
-    Cloud Functions: from shared.greenapi import call_api, get_group_admin_ids
-    CLI tools:       from webhook.shared.greenapi import call_api, get_chat_history
+The REST paths and JSON are the ones GREEN-API's hosted service used, which the gateway was written to answer
+(SMADPickleBot #2867), and this module was named `greenapi` until 0.64.0. Nothing here calls GREEN-API.
 """
 
 import logging
@@ -17,15 +15,15 @@ requests = lazy('requests')   # imported on the first call (lazy_import.py)
 
 logger = logging.getLogger(__name__)
 
-# The one host every call goes to (0.62.0): GREENAPI_API_URL, the self-hosted wa-gateway (wa-gateway/ here) that speaks
+# The one host every call goes to (0.62.0): WA_GATEWAY_URL, the self-hosted wa-gateway (wa-gateway/ here) that speaks
 # GREEN-API's REST shapes. There is no default and no fallback to GREEN-API's own hosts: a linked device reads every
 # chat on the account, and GREEN-API carries it through its proxy (SMADPickleBot #2881; Gene, 12/5/26: "Do not write
 # fallback code that not only did I not ask for, but explicitly said I want to get out of").
-API_URL_ENV = "GREENAPI_API_URL"
+API_URL_ENV = "WA_GATEWAY_URL"
 
 
 class NoApiUrl(RuntimeError):
-    """GREENAPI_API_URL is not set, so no call is made: there is no default host to fall back to."""
+    """WA_GATEWAY_URL is not set, so no call is made: there is no default host to fall back to."""
 REQUEST_TIMEOUT = 10
 _SESSION = []   # the one kept-alive session, made on first use
 
@@ -44,7 +42,7 @@ def _session():
 
 
 def api_host(instance_id: str, env=None) -> str:
-    """The API host every call goes to: the GREENAPI_API_URL variable of `env` (the process environment when None),
+    """The API host every call goes to: the WA_GATEWAY_URL variable of `env` (the process environment when None),
     without a trailing slash. Unset or blank raises NoApiUrl: no GREEN-API host is ever chosen by default (0.62.0;
     until then an unset variable meant https://<first four digits of the instance id>.api.greenapi.com).
     `instance_id` is kept for the callers' signature and names nothing."""
@@ -56,11 +54,11 @@ def api_host(instance_id: str, env=None) -> str:
 
 
 def get_api_url(instance_id: str, api_token: str, method: str) -> str:
-    """Build a GREEN-API endpoint URL on the instance's own host (api_host()).
+    """Build a gateway endpoint URL on the instance's own host (api_host()).
 
     Args:
-        instance_id: GREEN-API instance ID
-        api_token: GREEN-API API token
+        instance_id: the gateway instance ID
+        api_token: the gateway API token
         method: API method name (e.g., "sendMessage", "getGroupData")
 
     Returns:
@@ -71,7 +69,7 @@ def get_api_url(instance_id: str, api_token: str, method: str) -> str:
 
 def get_state_instance(instance_id: str, api_token: str,
                        timeout: int = REQUEST_TIMEOUT) -> dict | None:
-    """Ask GREEN-API whether the WhatsApp instance is still authorized.
+    """Ask the gateway whether the WhatsApp instance is still authorized.
 
     Returns the raw response -- `stateInstance` plus, when WhatsApp itself has
     applied a temporary restriction, `suspendedUntil`. **None means "could not
@@ -80,7 +78,7 @@ def get_state_instance(instance_id: str, api_token: str,
     monitor and a decoration.
 
     A GET, not call_api(). getStateInstance is a GET endpoint, and the first
-    caller of this check -- greenapi-watch.yml, a workflow retired 2026-09-19
+    caller of this check -- wa_gateway-watch.yml, a workflow retired 2026-09-19
     PT once the keepalive poll had replaced it -- curled it that way.
 
     The URL carries the API token as a path segment. Nothing here logs it, and
@@ -118,9 +116,9 @@ CONNECT_BACKOFF_SECONDS = 5
 
 def post(instance_id: str, api_token: str, method: str, payload: dict = None, timeout=REQUEST_TIMEOUT,
          connect_retries: int = 0, status_retries: int = 0) -> requests.Response:
-    """One POST to a GREEN-API method, the Response as it came (0.28.0, SMADPickleBot #1064): `timeout` requests' own
+    """One POST to a gateway method, the Response as it came (0.28.0, SMADPickleBot #1064): `timeout` requests' own
     (a number, or a (connect, read) pair); a CONNECT timeout retried `connect_retries` times, CONNECT_BACKOFF_SECONDS then
-    twice that apart (the request never reached GREEN-API, so repeating it cannot do anything twice), the last one raised;
+    twice that apart (the request never reached the gateway, so repeating it cannot do anything twice), the last one raised;
     a read timeout never retried and raised as it came (the request may have landed); a 429 or 5xx answer asked again
     `status_retries` times the same way, the last answer returned. Each retry is a WARNING naming the method, never the URL
     (the token is a path segment in it). `call_api` is this with the JSON read and the ERROR on a refusal; a caller that
@@ -149,23 +147,23 @@ def post(instance_id: str, api_token: str, method: str, payload: dict = None, ti
 def call_api(instance_id: str, api_token: str, method: str,
              payload: dict = None, timeout: int = REQUEST_TIMEOUT,
              connect_retries: int = 0, status_retries: int = 0) -> dict | None:
-    """Call a GREEN-API endpoint: `post` with the JSON read and the ERROR on a refusal.
+    """Call a gateway endpoint: `post` with the JSON read and the ERROR on a refusal.
 
     Args:
-        instance_id: GREEN-API instance ID
-        api_token: GREEN-API API token
+        instance_id: the gateway instance ID
+        api_token: the gateway API token
         method: API method name (e.g., "sendMessage", "getGroupData")
         payload: JSON body to send (default: empty dict)
         timeout: Request timeout in seconds
         connect_retries: extra attempts after a CONNECT timeout only, 5s then
             10s apart. A connect timeout means the request never reached
-            GREEN-API, so repeating it cannot do anything twice; a read
+            the gateway, so repeating it cannot do anything twice; a read
             timeout is never retried. Off (0) by default: only read-only
             callers opt in (the member sync's get_group_data). A single 10s connect timeout
             failed the 9/29 1:55 PM PT sync-members run, which since a9873cf
             fails the run on any error and so emailed Gene.
         status_retries: extra attempts after a 429 or 5xx answer, 5s then 10s
-            apart (0.27.0): GREEN-API refused the request, so repeating it cannot
+            apart (0.27.0): the gateway refused the request, so repeating it cannot
             post twice. For a sender that must get out when nothing else can (an
             alarm). Off (0) by default.
 
@@ -179,7 +177,7 @@ def call_api(instance_id: str, api_token: str, method: str,
         else:
             # Include the response body. The status code alone hid the cause of
             # every failed archive removal: picklebot was deployed without
-            # GREENAPI_INSTANCE_ID/API_TOKEN and got a bare 403 from
+            # WA_GATEWAY_INSTANCE/API_TOKEN and got a bare 403 from
             # removeGroupParticipant, which read as "GREEN-API refused" rather
             # than "we sent no credentials".
             #
@@ -219,7 +217,7 @@ def get_group_description(instance_id: str, api_token: str,
     """Fetch a group's description — the text WhatsApp shows under Group Info.
 
     This is the master copy of the welcome text: it is what 45 members actually
-    read, it is edited by hand in WhatsApp, and GREEN-API exposes no method to
+    read, it is edited by hand in WhatsApp, and the gateway exposes no method to
     write it (checked again 2026-08-30 PT — getGroupData returns `description`,
     but UpdateGroupSettings only carries two permission booleans and
     UpdateGroupName sets the subject). So the DM follows the group, not the
@@ -274,7 +272,7 @@ def remove_group_participant(instance_id: str, api_token: str, group_id: str,
         group_id: WhatsApp group ID (e.g., "120363...@g.us")
         participant_chat_id: Participant's chat ID (e.g., "12345678901@c.us")
 
-    NOTE: GREEN-API returns {"removeParticipant": true} even when the number was
+    NOTE: The gateway returns {"removeParticipant": true} even when the number was
     never in the group, so the flag is NOT proof of removal. Verify against
     get_group_participant_ids() before reporting success.
 
@@ -294,8 +292,8 @@ def get_chat_history(instance_id: str, api_token: str, chat_id: str,
     """Fetch recent chat messages.
 
     Args:
-        instance_id: GREEN-API instance ID
-        api_token: GREEN-API API token
+        instance_id: the gateway instance ID
+        api_token: the gateway API token
         chat_id: WhatsApp chat ID (group or DM)
         count: Number of messages to retrieve (default: 100)
 
@@ -312,7 +310,7 @@ def get_chat_history(instance_id: str, api_token: str, chat_id: str,
 
 def send_message(instance_id: str, api_token: str, chat_id: str,
                  message: str, timeout: int = REQUEST_TIMEOUT) -> dict | None:
-    """Send a text message via GREEN-API.
+    """Send a text message via the gateway.
 
     Returns:
         Response dict on success, None on error
@@ -324,7 +322,7 @@ def send_message(instance_id: str, api_token: str, chat_id: str,
 def send_poll(instance_id: str, api_token: str, chat_id: str,
               question: str, options: list, multiple_answers: bool = True,
               timeout: int = REQUEST_TIMEOUT) -> dict | None:
-    """Create a poll via GREEN-API.
+    """Create a poll via the gateway.
 
     Args:
         options: List of option name strings (will be wrapped in {"optionName": ...})
@@ -341,7 +339,7 @@ def send_poll(instance_id: str, api_token: str, chat_id: str,
 def send_file_by_url(instance_id: str, api_token: str, chat_id: str,
                      file_url: str, caption: str = "", filename: str = "image.jpg",
                      timeout: int = 60) -> dict | None:
-    """Send a file by URL via GREEN-API."""
+    """Send a file by URL via the gateway."""
     return call_api(instance_id, api_token, "sendFileByUrl", {
         "chatId": chat_id,
         "urlFile": file_url,
@@ -354,7 +352,7 @@ REACTION_METHOD = "sendReaction"
 
 
 def reaction_payload(chat_id: str, message_id: str, emoji: str = "") -> dict:
-    """The body of GREEN-API's sendReaction (0.33.0): the instance's own reaction `emoji` on the message `message_id`
+    """The body of the gateway's sendReaction (0.33.0): the instance's own reaction `emoji` on the message `message_id`
     in `chat_id`, '' to take it off. One reaction an account on a message is WhatsApp's rule, so the newest replaces
     the last. For a host that posts through `post` itself (its own status handling); `send_reaction` is the call."""
     return {"chatId": chat_id, "idMessage": message_id, "reaction": emoji or ""}
@@ -362,7 +360,7 @@ def reaction_payload(chat_id: str, message_id: str, emoji: str = "") -> dict:
 
 def send_reaction(instance_id: str, api_token: str, chat_id: str, message_id: str, emoji: str = "",
                   timeout: int = REQUEST_TIMEOUT) -> dict | None:
-    """Put the instance's reaction on a message, or take it off with '' (GREEN-API sendReaction, 0.33.0).
+    """Put the instance's reaction on a message, or take it off with '' (the gateway sendReaction, 0.33.0).
 
     Returns:
         Response dict on success, None on error
@@ -379,7 +377,7 @@ EDIT_WINDOW_SECONDS = 15 * 60
 
 
 def edit_payload(chat_id: str, message_id: str, text: str) -> dict:
-    """The body of GREEN-API's editMessage (0.57.0): the new words `text` for the message `message_id` in `chat_id`.
+    """The body of the gateway's editMessage (0.57.0): the new words `text` for the message `message_id` in `chat_id`.
     Only a message the instance itself sent through the API can be edited, words only (no picture or caption), and
     only within EDIT_WINDOW_SECONDS of its sending. For a host that posts through `post` itself (its own status
     handling); `edit_message` is the call."""
@@ -388,7 +386,7 @@ def edit_payload(chat_id: str, message_id: str, text: str) -> dict:
 
 def edit_message(instance_id: str, api_token: str, chat_id: str, message_id: str, text: str,
                  timeout: int = REQUEST_TIMEOUT) -> dict | None:
-    """Change the words of a message the instance sent itself (GREEN-API editMessage, 0.57.0). WhatsApp makes the
+    """Change the words of a message the instance sent itself (the gateway editMessage, 0.57.0). WhatsApp makes the
     edit only within EDIT_WINDOW_SECONDS of the message's sending, and sends the chat no new notification.
 
     Returns:
@@ -407,17 +405,17 @@ DELETE_METHOD = "deleteMessage"
 
 
 def delete_payload(chat_id: str, message_id: str) -> dict:
-    """The body of GREEN-API's deleteMessage (0.59.0): the message `message_id` in `chat_id`, deleted for everyone.
+    """The body of the gateway's deleteMessage (0.59.0): the message `message_id` in `chat_id`, deleted for everyone.
     For a host that posts through `post` itself (its own status handling); `delete_message` is the call."""
     return {"chatId": chat_id, "idMessage": message_id}
 
 
 def delete_message(instance_id: str, api_token: str, chat_id: str, message_id: str,
                    timeout: int = REQUEST_TIMEOUT) -> bool:
-    """Delete a message from a chat for everyone (GREEN-API deleteMessage, 0.59.0): one the instance sent itself,
+    """Delete a message from a chat for everyone (the gateway deleteMessage, 0.59.0): one the instance sent itself,
     or, in a group the instance administers, anyone's. WhatsApp decides how long after its sending a message can
-    still be deleted for everyone. GREEN-API answers 200 with no body (measured 11/29/26), so this reads the status
-    alone and never the JSON `call_api` expects. True means GREEN-API took the request, not that WhatsApp removed
+    still be deleted for everyone. The gateway answers 200 with no body (measured 11/29/26), so this reads the status
+    alone and never the JSON `call_api` expects. True means the gateway took the request, not that WhatsApp removed
     the message: the instance's own journal (getChatHistory) keeps listing it.
 
     Returns:

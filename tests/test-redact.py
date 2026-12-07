@@ -46,7 +46,7 @@ FAKE_TOKEN = 'f00d' * 12
 URL = f"https://api.green-api.com/waInstance7105482623/sendMessage/{FAKE_TOKEN}"
 ERR = (f"HTTPSConnectionPool(host='api.green-api.com', port=443): Max retries exceeded with url: "
        f"/waInstance7105482623/sendMessage/{FAKE_TOKEN} (Caused by ConnectTimeoutError(...))")
-ENV = {'GREENAPI_API_TOKEN': FAKE_TOKEN}
+ENV = {'WA_GATEWAY_TOKEN': FAKE_TOKEN}
 
 print("\n-- redact()")
 check("the positive case: an ordinary line passes unchanged",
@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory() as d:
     os.chdir(d)
     try:
         with open('.env', 'w') as f:
-            f.write(f"SMAD_SHEET_NAME=2026 Pickleball\nGREENAPI_API_TOKEN={FAKE_TOKEN}\n")
+            f.write(f"SMAD_SHEET_NAME=2026 Pickleball\nWA_GATEWAY_TOKEN={FAKE_TOKEN}\n")
         check("a workflow's .env is read too (its step log is what report-failure quotes)",
               R.redact(f"got {FAKE_TOKEN}"), "got ***")
     finally:
@@ -79,7 +79,7 @@ with tempfile.TemporaryDirectory() as d:
 check("None stays None", R.redact(None), None)
 
 print("\n-- the functions' JSON log formatter")
-os.environ['GREENAPI_API_TOKEN'] = FAKE_TOKEN
+os.environ['WA_GATEWAY_TOKEN'] = FAKE_TOKEN
 buf = io.StringIO()
 cloud_logging.setup_logging(stream=buf)
 log = logging.getLogger('test-redact')

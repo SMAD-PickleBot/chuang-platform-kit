@@ -6,7 +6,7 @@ WHY. GREEN-API puts its API token in the URL path
 its exception text. On 2026-09-25 PT a 30-second connect timeout in
 `whatsapp-message-sender` wrote that URL into Cloud Logging, into Error
 Reporting, into two alert emails in Gene's inbox and into a diagnose issue
-body (#71). greenapi.py's docstring said the URL "is never logged"; the
+body (#71). wa_gateway.py's docstring said the URL "is never logged"; the
 exception path broke that. The fix is one choke point, not a hunt through
 ~110 lines that log exception text: every log formatter, both email senders,
 the alert-issue action and the diagnose workflow pass their text through
@@ -44,7 +44,7 @@ MASK = '***'
 # MIN_SECRET_LEN is never matched: masking "true" or a 4-digit id would shred
 # ordinary text.
 SECRET_ENV_NAMES = (
-    'GREENAPI_API_TOKEN', 'GREENAPI_WEBHOOK_TOKEN', 'ANTHROPIC_API_KEY',
+    'WA_GATEWAY_TOKEN', 'WA_WEBHOOK_TOKEN', 'ANTHROPIC_API_KEY',
     'GITHUB_TOKEN', 'GITHUB_PAT', 'GH_TOKEN', 'GH_PAT_TOKEN', 'GH_BILLING_TOKEN', 'GCP_ACCESS_TOKEN',
     'GMAIL_OAUTH_TOKEN_JSON', 'GMAIL_OAUTH_CLIENT_JSON', 'GOOGLE_CREDENTIALS_JSON',
     'DATABASE_URL',   # a connection URL carries its password (db.py); the password alone is masked too
@@ -84,7 +84,7 @@ def secret_names(env: dict) -> list:
 JSON_SECRET_FIELDS = ('token', 'access_token', 'refresh_token', 'client_secret',
                       'private_key', 'private_key_id', 'id_token')
 
-_GREENAPI_URL = re.compile(r'(waInstance)\d+(/[A-Za-z]+/)[A-Za-z0-9]+')
+_GATEWAY_URL = re.compile(r'(waInstance)\d+(/[A-Za-z]+/)[A-Za-z0-9]+')
 _PATTERNS = (
     (re.compile(r'\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b'), MASK),
     (re.compile(r'\bgithub_pat_[A-Za-z0-9_]{20,}\b'), MASK),
@@ -186,7 +186,7 @@ def redact(text, env: dict = None) -> str:
         return text
     s = str(text)
     try:
-        s = _GREENAPI_URL.sub(r'\1<id>\2' + MASK, s)
+        s = _GATEWAY_URL.sub(r'\1<id>\2' + MASK, s)
         for rx, repl in _PATTERNS:
             s = rx.sub(repl, s)
         for v in (secret_values(env) if env is not None else _process_secret_values()):

@@ -2,6 +2,23 @@
 
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change.
 
+## 0.64.0 - 2026-12-06 PT
+
+**The WhatsApp client is `wa_gateway`, named for what it calls** (SMADPickleBot #2978; Gene, 12/6/26: "you overloaded
+green-api key names to plug in baileys ... you just confuse the hell out of everyone"). The module was `greenapi` and
+its address setting `GREENAPI_API_URL`, kept when the host's own gateway replaced GREEN-API's hosted service as a
+drop-in, so code that calls our own gateway read as if it called GREEN-API. Nothing has called GREEN-API since 0.62.0.
+
+**Breaking, the host call sites to change:**
+- `from chuang_platform_kit import greenapi` → `from chuang_platform_kit import wa_gateway` (every function keeps its
+  name and signature; there is no alias under the old name).
+- The gateway's address is read from `WA_GATEWAY_URL` (`wa_gateway.API_URL_ENV`); `GREENAPI_API_URL` is no longer read.
+- `redact`'s built-in secret names list `WA_GATEWAY_TOKEN` and `WA_WEBHOOK_TOKEN` in place of the two `GREENAPI_` names
+  (any variable ending in TOKEN is masked either way).
+
+The REST paths and JSON the client sends are unchanged, as is `wa-gateway/` beyond its comments. `wa-gateway` also takes
+`WA_GATEWAY_TOKEN_ALSO`, a second accepted token for a host rotating its token (unset, nothing changes).
+
 ## 0.63.1 - 2026-12-06 PT
 
 **`github_app.mint` asks once more when GitHub could not answer** (SMADPickleBot #2975: on 12/6/26 4:41 PM PT GitHub

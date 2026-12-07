@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""greenapi + redact: the GREEN-API calls, their failure levels, and the token scrub.
+"""wa_gateway + redact: the GREEN-API calls, their failure levels, and the token scrub.
 
 GREEN-API puts its API token in the URL path, and on 2026-09-25 PT an
 exception carried that URL into two alert emails (shared/redact.py exists
-because of it). greenapi.py was 62% covered and redact.py 85% (2026-10-02 PT);
-tests/test-greenapi-connect-retry.py and tests/test-redact.py pin the retry and
+because of it). wa_gateway.py was 62% covered and redact.py 85% (2026-10-02 PT);
+tests/test-wa-gateway-connect-retry.py and tests/test-redact.py pin the retry and
 the main scrub. With requests.post/get stubbed (nothing reaches
 api.green-api.com) this pins the rest:
   - each helper's exact endpoint and payload (sendMessage, sendPoll with
@@ -22,7 +22,7 @@ api.green-api.com) this pins the rest:
     never raising. Every token here is invented; the suite runs from a temp
     directory so the repo's .env is never read.
 
-Run:  python -B tests/test-greenapi-endpoints.py
+Run:  python -B tests/test-wa-gateway-endpoints.py
 """
 import io
 import json
@@ -36,9 +36,9 @@ import requests
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.path.insert(0, os.path.join(ROOT, 'src'))
 
-from chuang_platform_kit import greenapi as G, redact as R  # noqa: E402
+from chuang_platform_kit import wa_gateway as G, redact as R  # noqa: E402
 
-# Every call goes to GREENAPI_API_URL (the self-hosted gateway, 0.62.0); there is no default host.
+# Every call goes to WA_GATEWAY_URL (the self-hosted gateway, 0.62.0); there is no default host.
 GW = 'https://wa.example.test'
 os.environ[G.API_URL_ENV] = GW
 
@@ -108,7 +108,7 @@ G.requests.post, G.requests.get = fake_post, fake_get
 
 
 class _Forward:
-    """greenapi calls through its session since SMADPickleBot #664; this one hands each call to the stubs above."""
+    """wa_gateway calls through its session since SMADPickleBot #664; this one hands each call to the stubs above."""
     def post(self, *a, **k):
         return G.requests.post(*a, **k)
 
@@ -243,23 +243,23 @@ try:
           (G.get_state_instance(IID, FAKE_TOKEN), gets[-1]),
           ({'stateInstance': 'authorized'}, (f"{GW}/waInstance{IID}/getStateInstance/{FAKE_TOKEN}", 10)))
 
-    print("\n-- api_host(): GREENAPI_API_URL alone, never a GREEN-API host (0.62.0)")
+    print("\n-- api_host(): WA_GATEWAY_URL alone, never a GREEN-API host (0.62.0)")
     check("the variable is the host, its trailing slash dropped, whatever the instance id",
-          (G.api_host('7105482623'), G.api_host('', env={'GREENAPI_API_URL': 'https://wa.example.test/ '})),
+          (G.api_host('7105482623'), G.api_host('', env={'WA_GATEWAY_URL': 'https://wa.example.test/ '})),
           (GW, GW))
     raised = []
-    for env in ({}, {'GREENAPI_API_URL': ''}, {'GREENAPI_API_URL': '  '}):
+    for env in ({}, {'WA_GATEWAY_URL': ''}, {'WA_GATEWAY_URL': '  '}):
         try:
             G.api_host('7105482623', env=env)
         except G.NoApiUrl as e:
             raised.append(str(e))
     check("unset or blank: NoApiUrl each time, no greenapi.com host chosen",
-          (len(raised), all('GREENAPI_API_URL is not set' in r for r in raised), hasattr(G, 'BASE_URL')), (3, True, False))
+          (len(raised), all('WA_GATEWAY_URL is not set' in r for r in raised), hasattr(G, 'BASE_URL')), (3, True, False))
     sent = len(posts)
     os.environ.pop(G.API_URL_ENV)
     cap.recs.clear()
     got = G.call_api(IID, FAKE_TOKEN, 'sendMessage', {'chatId': 'x', 'message': 'y'})
-    said = [(r.levelname, 'GREENAPI_API_URL is not set' in r.getMessage()) for r in cap.recs]
+    said = [(r.levelname, 'WA_GATEWAY_URL is not set' in r.getMessage()) for r in cap.recs]
     state = G.get_state_instance(IID, FAKE_TOKEN)
     os.environ[G.API_URL_ENV] = GW
     check("with no variable a send makes no request and is an ERROR naming it; the state read is 'could not ask'",
@@ -285,7 +285,7 @@ finally:
 print("\n-- redact.secret_values(): what is masked")
 SA = json.dumps({'type': 'service_account', 'client_email': 'bot@proj.iam.gserviceaccount.com',
                  'private_key': '-----BEGIN KEY-----\nfakefakefakefake\n-----END KEY-----\n', 'private_key_id': 'short'})
-vals = R.secret_values({'GREENAPI_API_TOKEN': FAKE_TOKEN, 'ATHENAEUM_PASSWORD': 'tiny', 'SMAD_GOOGLE_CREDENTIALS_JSON': SA,
+vals = R.secret_values({'WA_GATEWAY_TOKEN': FAKE_TOKEN, 'ATHENAEUM_PASSWORD': 'tiny', 'SMAD_GOOGLE_CREDENTIALS_JSON': SA,
                         'GMAIL_OAUTH_TOKEN_JSON': '{not json but long enough}', 'UNLISTED_NAME': 'x' * 40})
 check("the positive case: the token, the JSON's private key (raw and as printed in JSON), longest first",
       vals, ['-----BEGIN KEY-----\\nfakefakefakefake\\n-----END KEY-----\\n',

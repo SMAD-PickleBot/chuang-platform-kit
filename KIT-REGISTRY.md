@@ -451,32 +451,6 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `get_execution(project, region, job, execution, token=, **kw)` | One execution of a job (its short name, or the full one) as Google gives it. |
 | `execution_state(ex)` | 'running', 'succeeded', 'failed' or 'cancelled', from an execution's counts and its completion time. |
 
-## `greenapi`: GREEN-API helper functions - shared between webhook, Cloud Functions, and CLI.
-
-| Name | Purpose |
-|---|---|
-| `class NoApiUrl` | GREENAPI_API_URL is not set, so no call is made: there is no default host to fall back to. |
-| `api_host(instance_id, env=)` | The API host every call goes to: the GREENAPI_API_URL variable of `env` (the process environment when None), without a trailing slash. Unset or blank raises NoApiUrl: no GREEN-API host is ever chosen by default (0.62.0; until then an unset variable meant http… |
-| `get_api_url(instance_id, api_token, method)` | Build a GREEN-API endpoint URL on the instance's own host (api_host()). |
-| `get_state_instance(instance_id, api_token, timeout=)` | Ask GREEN-API whether the WhatsApp instance is still authorized. |
-| `post(instance_id, api_token, method, payload=, timeout=, connect_retries=, status_retries=)` | One POST to a GREEN-API method, the Response as it came (0.28.0, SMADPickleBot #1064): `timeout` requests' own (a number, or a (connect, read) pair); a CONNECT timeout retried `connect_retries` times, CONNECT_BACKOFF_SECONDS then twice that apart (the request… |
-| `call_api(instance_id, api_token, method, payload=, timeout=, connect_retries=, status_retries=)` | Call a GREEN-API endpoint: `post` with the JSON read and the ERROR on a refusal. |
-| `get_group_data(instance_id, api_token, group_id, connect_retries=)` | Fetch group data including participants and admin status. |
-| `get_group_description(instance_id, api_token, group_id)` | Fetch a group's description — the text WhatsApp shows under Group Info. |
-| `get_group_admin_ids(instance_id, api_token, group_id)` | Get the set of phone IDs that are admins of a WhatsApp group. |
-| `get_group_participant_ids(instance_id, api_token, group_id)` | Get the set of chat IDs currently in a WhatsApp group. |
-| `remove_group_participant(instance_id, api_token, group_id, participant_chat_id)` | Remove a participant from a WhatsApp group. |
-| `get_chat_history(instance_id, api_token, chat_id, count=)` | Fetch recent chat messages. |
-| `send_message(instance_id, api_token, chat_id, message, timeout=)` | Send a text message via GREEN-API. |
-| `send_poll(instance_id, api_token, chat_id, question, options, multiple_answers=, timeout=)` | Create a poll via GREEN-API. |
-| `send_file_by_url(instance_id, api_token, chat_id, file_url, caption=, filename=, timeout=)` | Send a file by URL via GREEN-API. |
-| `reaction_payload(chat_id, message_id, emoji=)` | The body of GREEN-API's sendReaction (0.33.0): the instance's own reaction `emoji` on the message `message_id` in `chat_id`, '' to take it off. One reaction an account on a message is WhatsApp's rule, so the newest replaces the last. For a host that posts thr… |
-| `send_reaction(instance_id, api_token, chat_id, message_id, emoji=, timeout=)` | Put the instance's reaction on a message, or take it off with '' (GREEN-API sendReaction, 0.33.0). |
-| `edit_payload(chat_id, message_id, text)` | The body of GREEN-API's editMessage (0.57.0): the new words `text` for the message `message_id` in `chat_id`. Only a message the instance itself sent through the API can be edited, words only (no picture or caption), and only within EDIT_WINDOW_SECONDS of its… |
-| `edit_message(instance_id, api_token, chat_id, message_id, text, timeout=)` | Change the words of a message the instance sent itself (GREEN-API editMessage, 0.57.0). WhatsApp makes the edit only within EDIT_WINDOW_SECONDS of the message's sending, and sends the chat no new notification. |
-| `delete_payload(chat_id, message_id)` | The body of GREEN-API's deleteMessage (0.59.0): the message `message_id` in `chat_id`, deleted for everyone. For a host that posts through `post` itself (its own status handling); `delete_message` is the call. |
-| `delete_message(instance_id, api_token, chat_id, message_id, timeout=)` | Delete a message from a chat for everyone (GREEN-API deleteMessage, 0.59.0): one the instance sent itself, or, in a group the instance administers, anyone's. WhatsApp decides how long after its sending a message can still be deleted for everyone. GREEN-API an… |
-
 ## `headless_claude`: Headless Claude on the subscriptions, failing over between accounts (SMAD PickleBot #294, then #660…
 
 | Name | Purpose |
@@ -852,6 +826,32 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `check_source(source)` | (line, rule, text) for each finding in one module's source. Code is what is left after strings and comments. |
 | `main(argv=)` | (no docstring) |
 
+## `wa_gateway`: The client of the host's own WhatsApp gateway (wa-gateway/ in this repository: Baileys behind a sma…
+
+| Name | Purpose |
+|---|---|
+| `class NoApiUrl` | WA_GATEWAY_URL is not set, so no call is made: there is no default host to fall back to. |
+| `api_host(instance_id, env=)` | The API host every call goes to: the WA_GATEWAY_URL variable of `env` (the process environment when None), without a trailing slash. Unset or blank raises NoApiUrl: no GREEN-API host is ever chosen by default (0.62.0; until then an unset variable meant https:… |
+| `get_api_url(instance_id, api_token, method)` | Build a gateway endpoint URL on the instance's own host (api_host()). |
+| `get_state_instance(instance_id, api_token, timeout=)` | Ask the gateway whether the WhatsApp instance is still authorized. |
+| `post(instance_id, api_token, method, payload=, timeout=, connect_retries=, status_retries=)` | One POST to a gateway method, the Response as it came (0.28.0, SMADPickleBot #1064): `timeout` requests' own (a number, or a (connect, read) pair); a CONNECT timeout retried `connect_retries` times, CONNECT_BACKOFF_SECONDS then twice that apart (the request n… |
+| `call_api(instance_id, api_token, method, payload=, timeout=, connect_retries=, status_retries=)` | Call a gateway endpoint: `post` with the JSON read and the ERROR on a refusal. |
+| `get_group_data(instance_id, api_token, group_id, connect_retries=)` | Fetch group data including participants and admin status. |
+| `get_group_description(instance_id, api_token, group_id)` | Fetch a group's description — the text WhatsApp shows under Group Info. |
+| `get_group_admin_ids(instance_id, api_token, group_id)` | Get the set of phone IDs that are admins of a WhatsApp group. |
+| `get_group_participant_ids(instance_id, api_token, group_id)` | Get the set of chat IDs currently in a WhatsApp group. |
+| `remove_group_participant(instance_id, api_token, group_id, participant_chat_id)` | Remove a participant from a WhatsApp group. |
+| `get_chat_history(instance_id, api_token, chat_id, count=)` | Fetch recent chat messages. |
+| `send_message(instance_id, api_token, chat_id, message, timeout=)` | Send a text message via the gateway. |
+| `send_poll(instance_id, api_token, chat_id, question, options, multiple_answers=, timeout=)` | Create a poll via the gateway. |
+| `send_file_by_url(instance_id, api_token, chat_id, file_url, caption=, filename=, timeout=)` | Send a file by URL via the gateway. |
+| `reaction_payload(chat_id, message_id, emoji=)` | The body of the gateway's sendReaction (0.33.0): the instance's own reaction `emoji` on the message `message_id` in `chat_id`, '' to take it off. One reaction an account on a message is WhatsApp's rule, so the newest replaces the last. For a host that posts t… |
+| `send_reaction(instance_id, api_token, chat_id, message_id, emoji=, timeout=)` | Put the instance's reaction on a message, or take it off with '' (the gateway sendReaction, 0.33.0). |
+| `edit_payload(chat_id, message_id, text)` | The body of the gateway's editMessage (0.57.0): the new words `text` for the message `message_id` in `chat_id`. Only a message the instance itself sent through the API can be edited, words only (no picture or caption), and only within EDIT_WINDOW_SECONDS of i… |
+| `edit_message(instance_id, api_token, chat_id, message_id, text, timeout=)` | Change the words of a message the instance sent itself (the gateway editMessage, 0.57.0). WhatsApp makes the edit only within EDIT_WINDOW_SECONDS of the message's sending, and sends the chat no new notification. |
+| `delete_payload(chat_id, message_id)` | The body of the gateway's deleteMessage (0.59.0): the message `message_id` in `chat_id`, deleted for everyone. For a host that posts through `post` itself (its own status handling); `delete_message` is the call. |
+| `delete_message(instance_id, api_token, chat_id, message_id, timeout=)` | Delete a message from a chat for everyone (the gateway deleteMessage, 0.59.0): one the instance sent itself, or, in a group the instance administers, anyone's. WhatsApp decides how long after its sending a message can still be deleted for everyone. The gatewa… |
+
 ## `web_push`: Web Push to a browser, on the standard alone: RFC 8291 message encryption (aes128gcm), RFC 8292 VAP…
 
 | Name | Purpose |
@@ -893,7 +893,7 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `create_poll(group_id, question, options, multiple_answers=, source=, dry_run=)` | Create a poll in a group chat (signature/joke not applicable). |
 | `create_image(recipient_id, image_url, caption=, source=, dry_run=, include_signature=, correlation_id=, quoted_id=)` | Create an image message with optional caption; `quoted_id`, the WhatsApp id of the message it answers, makes it a reply (0.61.0). |
 | `create_reaction(chat_id, message_id, emoji=, source=, dry_run=, correlation_id=)` | Create the sending account's reaction on a message in a chat (0.33.0): `emoji` on the message whose WhatsApp id is `message_id`, '' to take the account's reaction off. One reaction an account on a message is WhatsApp's rule, so the newest replaces the last. c… |
-| `create_edit(chat_id, message_id, text, source=, dry_run=, correlation_id=)` | Create new words for a message the sending account sent itself (0.57.0): `text` in place of the words of the message whose WhatsApp id is `message_id` in `chat_id`. WhatsApp makes an edit only within 15 minutes of the message's sending (greenapi.EDIT_WINDOW_S… |
+| `create_edit(chat_id, message_id, text, source=, dry_run=, correlation_id=)` | Create new words for a message the sending account sent itself (0.57.0): `text` in place of the words of the message whose WhatsApp id is `message_id` in `chat_id`. WhatsApp makes an edit only within 15 minutes of the message's sending (wa_gateway.EDIT_WINDOW… |
 | `create_delete(chat_id, message_id, source=, dry_run=, correlation_id=)` | Create the removal of a message from a chat for everyone (0.59.0): the message whose WhatsApp id is `message_id` in `chat_id`, the sending account's own or, in a group it administers, anyone's. It carries no words. correlation_id is the sender's dedup key: on… |
 
 ## `whatsapp_publisher`: WhatsApp Message Publisher for Pub/Sub Event-Driven Architecture
@@ -903,7 +903,7 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `configure(project_id=, topic=)` | Tell the publisher where to publish: the GCP project and the Pub/Sub topic. A host calls this once from its config module, so the kit never carries a project's name. |
 | `publish_whatsapp_message(message)` | Publish a WhatsApp message to Pub/Sub for async delivery. |
 | `send_dm(phone_id, message, source=, dry_run=, include_signature=, include_joke=, correlation_id=)` | Send a direct message to an individual. |
-| `send_group_message(group_id, message, source=, dry_run=, include_signature=, include_joke=, correlation_id=, quoted_id=)` | Send a message to a group chat; with `quoted_id`, the WhatsApp id of the message it answers, as a reply to it (0.61.0; the host's sender passes it as GREEN-API's quotedMessageId). |
+| `send_group_message(group_id, message, source=, dry_run=, include_signature=, include_joke=, correlation_id=, quoted_id=)` | Send a message to a group chat; with `quoted_id`, the WhatsApp id of the message it answers, as a reply to it (0.61.0; the host's sender passes it as the gateway's quotedMessageId). |
 | `send_poll(group_id, question, options, multiple_answers=, source=, dry_run=)` | Create a poll in a group chat. |
 | `send_image(recipient_id, image_url, caption=, source=, dry_run=, include_signature=, correlation_id=, quoted_id=)` | Send an image with optional caption; with `quoted_id`, as a reply to that message (0.61.0). |
 | `send_reaction(chat_id, message_id, emoji=, source=, dry_run=, correlation_id=)` | Put the sending account's reaction on a message, or take it off (0.33.0). |

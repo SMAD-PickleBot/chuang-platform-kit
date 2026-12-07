@@ -10,7 +10,7 @@ WARNING; a read timeout is never retried (the request may have landed); the
 default is no retry, so sends and the Cloud Functions' callers are unchanged;
 the member sync asks for two.
 
-Run:  python -B tests/test-greenapi-connect-retry.py
+Run:  python -B tests/test-wa-gateway-connect-retry.py
 """
 import logging
 import os
@@ -20,7 +20,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 sys.path.insert(0, os.path.join(ROOT, 'src'))
 
 import requests  # noqa: E402
-from chuang_platform_kit import greenapi as ga  # noqa: E402
+from chuang_platform_kit import wa_gateway as ga  # noqa: E402
 
 os.environ[ga.API_URL_ENV] = 'https://wa.example.test'   # the gateway: no default host since 0.62.0
 
@@ -67,7 +67,7 @@ class _Levels(logging.Handler):
 
 class _Forward:
     """The module's session stood in by one that hands each call to requests.post / get, which the cases script
-    (SMADPickleBot #664: greenapi calls through _session())."""
+    (SMADPickleBot #664: wa_gateway calls through _session())."""
     def post(self, *a, **k):
         return requests.post(*a, **k)
 
@@ -170,7 +170,7 @@ check("one session, reused; the adapter never retries on its own",
 ga._SESSION.clear()
 
 # (Which host callers ask for retries is each host's own check: SMADPickleBot's
-# tests/test-greenapi-connect-retry.py pins its member sync at connect_retries=2.)
+# tests/test-wa-gateway-connect-retry.py pins its member sync at connect_retries=2.)
 
 print()
 if fails:
