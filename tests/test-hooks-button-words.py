@@ -8,6 +8,9 @@ import os
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bounded  # noqa: E402  (the suites' one way to start a process: tests/test-tests-bounded.py)
+
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'plugins', 'gene-hooks', 'hooks')
 spec = importlib.util.spec_from_file_location('button_words', os.path.join(HERE, 'button-words.py'))
 G = importlib.util.module_from_spec(spec)
@@ -68,7 +71,7 @@ check('  hooks.json wires it once on PreToolUse, its matcher taking the wrap-up 
 
 sh = os.path.join(HERE, 'button-words.sh').replace('\\', '/')
 try:
-    done = subprocess.run(['bash', sh], input=json.dumps(wrap('Yes, release it')), capture_output=True, text=True, timeout=30)
+    done = bounded.run(['bash', sh], input=json.dumps(wrap('Yes, release it')), capture_output=True, text=True, timeout=30)
     check('  the launcher runs the gate: exit 2 on a ship word', done.returncode, 2)
 except (OSError, subprocess.TimeoutExpired) as e:
     print(f'SKIP  the launcher (no bash: {e})')
