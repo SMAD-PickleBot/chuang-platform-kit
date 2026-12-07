@@ -41,6 +41,7 @@ from before the gateway was linked is not there.
 | | |
 |---|---|
 | `WA_GATEWAY_INSTANCE`, `WA_GATEWAY_TOKEN` | the instance id and token callers put in the path; any other is refused, 401 |
+| `WA_GATEWAY_TOKEN_OLD` | the token's value from before a rotation, taken beside the new one until every caller holds it; unset, only `WA_GATEWAY_TOKEN` is taken |
 | `WA_GATEWAY_PORT`, `WA_GATEWAY_BIND` | default 8790 on 127.0.0.1 |
 | `WA_GATEWAY_DIR` | the device's keys, the journal and stored files; default `~/.wa-gateway`. **Whoever holds it can read and send as the account**: never in a repo, a log or a copy |
 | `WA_GATEWAY_WEBHOOK_URL`, `WA_GATEWAY_WEBHOOK_TOKEN` | where incoming events go; none set, nothing is posted |

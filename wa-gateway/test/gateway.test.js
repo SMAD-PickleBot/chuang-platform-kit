@@ -45,6 +45,16 @@ test('the positive case: sendMessage answers {idMessage} and sends the words to 
   assert.deepEqual(sent.at(-1), { jid: '15550002222@s.whatsapp.net', content: { text: 'hello' } });
 });
 
+test('during a rotation the old token is taken beside the new one, and only once it is configured', async () => {
+  assert.equal((await call('getStateInstance', null, { verb: 'GET', token: 'the-value-before' })).status, 401);
+  gw.CONF.tokenOld = 'the-value-before';
+  try {
+    assert.equal((await call('getStateInstance', null, { verb: 'GET', token: 'the-value-before' })).status, 200);
+    assert.equal((await call('getStateInstance', null, { verb: 'GET' })).status, 200);
+    assert.equal((await call('getStateInstance', null, { verb: 'GET', token: 'nope' })).status, 401);
+  } finally { gw.CONF.tokenOld = ''; }
+});
+
 test('a wrong token or instance is refused, 401, and nothing is sent', async () => {
   const before = sent.length;
   assert.equal((await call('sendMessage', { chatId: GROUP, message: 'x' }, { token: 'nope' })).status, 401);
