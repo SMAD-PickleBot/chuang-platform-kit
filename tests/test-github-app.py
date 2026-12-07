@@ -95,6 +95,37 @@ def test_mints_and_keeps():
     check('  minted again inside the last 5 minutes', A.token(env=ENV, opener=gh), 'ghs_minted2')
 
 
+def test_a_mint_github_could_not_answer_is_made_once_more():
+    """One 502 on the token request (12/6/26: it failed a whole hourly sweep) is tried again after a second and mints;
+    two in a row raise; a refusal (403) raises at once with no second request."""
+    class Flaky(GitHub):
+        def __init__(self, fails, status=502):
+            super().__init__()
+            self.fails, self.code = fails, status
+
+        def __call__(self, req, timeout=None):
+            if req.full_url.endswith('/access_tokens') and self.fails > 0:
+                self.fails -= 1
+                self.calls.append((req.get_method(), 'refused', ''))
+                raise urllib.error.HTTPError(req.full_url, self.code, 'Server Error', {}, None)
+            return super().__call__(req, timeout)
+
+    waits = []
+    gh = Flaky(1)
+    tok, _ = A.mint('SMAD-PickleBot', '5875015', PEM, gh, T0, sleep=waits.append)
+    check('  one 502: waited a second, asked again, minted', (tok, waits, [c[1] for c in gh.calls].count('refused')),
+          ('ghs_minted1', [A.RETRY_WAIT], 1))
+    for label, gh, want in (('  two 502s: raised after the second', Flaky(2), (502, 2, 1)),
+                            ('  a 403 is a refusal: raised at once, no wait', Flaky(1, 403), (403, 1, 0))):
+        waits = []
+        try:
+            A.mint('SMAD-PickleBot', '5875015', PEM, gh, T0, sleep=waits.append)
+            got = None
+        except GH.GitHubError as e:
+            got = (e.status, [c[1] for c in gh.calls].count('refused'), len(waits))
+        check(label, got, want)
+
+
 def test_openssl_signs_without_pyjwt():
     claims = {'iat': T0 - 60, 'exp': T0 + 540, 'iss': '5875015'}
     signed = A.openssl_jwt(PEM, claims)

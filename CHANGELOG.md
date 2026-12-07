@@ -2,6 +2,13 @@
 
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change.
 
+## 0.63.1 - 2026-12-06 PT
+
+**`github_app.mint` asks once more when GitHub could not answer** (SMADPickleBot #2975: on 12/6/26 4:41 PM PT GitHub
+answered 502 to one installation-token request and a whole hourly sweep failed, with GitHub's status page green). The
+installation lookup and the token request are each made once more after `RETRY_WAIT` (1 s) on a 5xx or no answer; a
+refusal (a 4xx) and a spent quota raise at once, as before. `mint` takes `sleep=` for a test. Nothing changes for callers.
+
 ## 0.63.0 - 2026-12-05 PT
 
 **`google_auth.sign_jwt` and `firebase_custom_token`: a service signs a JWT, and mints a Firebase custom token, with no key**

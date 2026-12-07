@@ -341,7 +341,7 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `app_jwt(pem, app_id, now=)` | The App's RS256 JWT: issued 60 s back, JWT_SECONDS long, its issuer the App's id. Signed by PyJWT when the process has it, else by the `openssl` command (openssl_jwt), so a build step or an image without the extra can still write as the App. |
 | `openssl_jwt(pem, claims, run=)` | `claims` as an RS256 JWT signed by `openssl dgst -sha256 -sign`, for a process with no PyJWT (0.58.0: a Cloud Build step on Google's SDK image, a job image built without the github-app extra). The key goes to openssl in a file only this user can read, inside… |
 | `installation_id(app_token, owner, opener=)` | The App's installation on `owner`, an organization or a user; GitHubError 404 when it is installed on neither. |
-| `mint(owner, app_id, pem, opener=, now=)` | (token, epoch seconds it ends) for the App's installation on `owner`, minted now. |
+| `mint(owner, app_id, pem, opener=, now=, sleep=)` | (token, epoch seconds it ends) for the App's installation on `owner`, minted now. A request GitHub could not answer (a 5xx or no answer) is made once more after a second; a refusal raises at once. |
 | `token(owner=, env=, opener=)` | The App's installation token on `owner` (GH_APP_OWNER by default), kept until EARLY seconds before it ends; '' when the process is given no App or no owner. A refused mint raises GitHubError: a misconfigured App is loud. |
 | `forget()` | Drop every kept token (a suite's seam, and a process that rotated the key). |
 

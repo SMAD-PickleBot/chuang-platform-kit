@@ -94,12 +94,32 @@ def installation_id(app_token: str, owner: str, opener=None) -> int:
     return int(github.get(app_token, f'/users/{owner}/installation', opener=opener)['id'])
 
 
-def mint(owner: str, app_id: str, pem: str, opener=None, now=None) -> tuple:
-    """(token, epoch seconds it ends) for the App's installation on `owner`, minted now."""
+RETRY_WAIT = 1.0   # seconds before the one second try of a mint GitHub could not answer
+
+
+def _once_more(call, sleep=None):
+    """`call()`, tried once more after RETRY_WAIT when GitHub could not answer it (a 5xx, or no answer at all): every
+    write a process makes as the App waits on this token, and one 502 on it failed a whole hourly sweep. A refusal
+    (a 4xx: a wrong key, an App not installed) and a spent quota are raised at once."""
+    try:
+        return call()
+    except github.RateLimited:
+        raise
+    except github.GitHubError as e:
+        if e.status and e.status < 500:
+            raise
+    (sleep or time.sleep)(RETRY_WAIT)
+    return call()
+
+
+def mint(owner: str, app_id: str, pem: str, opener=None, now=None, sleep=None) -> tuple:
+    """(token, epoch seconds it ends) for the App's installation on `owner`, minted now. A request GitHub could not
+    answer (a 5xx or no answer) is made once more after a second; a refusal raises at once."""
     at = now if now is not None else _now()
     signed = app_jwt(pem, app_id, at)
-    inst = installation_id(signed, owner, opener)
-    _, got = github.request(signed, 'POST', f'/app/installations/{inst}/access_tokens', {}, opener)
+    inst = _once_more(lambda: installation_id(signed, owner, opener), sleep)
+    _, got = _once_more(
+        lambda: github.request(signed, 'POST', f'/app/installations/{inst}/access_tokens', {}, opener), sleep)
     ends = at + 3600
     try:   # GitHub's own end, "2026-11-27T14:52:00Z"; an hour from now when it cannot be read
         ends = calendar.timegm(time.strptime(got['expires_at'], '%Y-%m-%dT%H:%M:%SZ'))
