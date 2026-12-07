@@ -41,6 +41,8 @@ const CONF = {
   mediaUrl: (process.env.WA_GATEWAY_MEDIA_URL || '').replace(/\/$/, ''),
 };
 const log = pino({ level: process.env.WA_GATEWAY_LOG || 'info' });
+// Errors to Sentry (SMADPickleBot #3016); with no SENTRY_DSN every report does nothing. Never a chat id or words.
+const sentry = require('./sentry').reporter();
 
 // Whether `given` is the gateway's token or its second value during a rotation, each compared in constant time.
 function tokenFits(given) {
@@ -92,6 +94,7 @@ async function start() {
     if (connection === 'close') {
       if (code === DisconnectReason.loggedOut) {
         log.error('logged out by the phone: link again (delete the session folder, then start with WA_GATEWAY_PAIR)');
+        sentry.capture('logged out by the phone: the gateway must be linked again');
         return;
       }
       log.warn({ code }, 'connection closed; reconnecting in 3 s');
@@ -150,6 +153,7 @@ async function post(body) {
     await new Promise((res) => setTimeout(res, attempt * 2000));
   }
   log.error({ type: body.typeWebhook, id: body.idMessage }, 'webhook lost an event after 3 tries');
+  sentry.capture('webhook lost an event after 3 tries', { tags: { type: String(body.typeWebhook || '') } });
 }
 
 // --- why a call was refused ---------------------------------------------------------------------------------------
@@ -270,7 +274,10 @@ async function handle(req, res) {
     log.info({ method }, 'answered');   // the method alone: never a chat id or words
     return send(res, 200, out);
   } catch (e) {
-    log.warn({ method, ...why(e) }, 'refused');   // the step and WhatsApp's answer, never a chat id (why)
+    const said = why(e);
+    log.warn({ method, ...said }, 'refused');   // the step and WhatsApp's answer, never a chat id (why)
+    sentry.capture('a call was refused', { level: 'warning', stack: said.stack,
+      tags: { method, err: String(said.err || ''), answer: String(said.answer || '').slice(0, 190) } });
     return send(res, e.status || 500, { message: e.message });
   }
 }
@@ -282,7 +289,14 @@ if (require.main === module) {
   }
   http.createServer((req, res) => handle(req, res).catch((e) => send(res, 500, { message: e.message })))
     .listen(CONF.port, CONF.bind, () => log.info({ port: CONF.port, bind: CONF.bind }, 'gateway listening'));
-  start().catch((e) => { log.error({ err: e.message }, 'start failed'); process.exit(1); });
+  // An error nothing caught: reported, then the process ends as Node would end it, and the host starts it again.
+  const fatal = (what) => (e) => {
+    log.error({ err: e && e.message }, what);
+    sentry.capture(what, { error: e instanceof Error ? e : new Error(String(e)) }).finally(() => process.exit(1));
+  };
+  process.on('uncaughtException', fatal('an uncaught exception'));
+  process.on('unhandledRejection', fatal('an unhandled rejection'));
+  start().catch(fatal('start failed'));
 }
 
 module.exports = { handle, carry, CONF, state, journal, why };
