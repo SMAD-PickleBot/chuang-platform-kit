@@ -3,6 +3,18 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.78.0 - 2026-12-07 PT
+
+Additive; no host call site has to change. A host opts in with `tickets.configure(collections={'triage': <its triage
+claims collection>})`, the collection `alerts.triage_claim` writes. **A filed ticket a triage pass claimed and
+answered `Triage: none (why)` is closed as not planned, and its claim released** (SMADPickleBot #2992: an alert the
+release's failure path had filed as a ticket, with its `area:` label, was claimed, which put its card in the shipyard
+as building, and answered `none` 39 s later; the sweep leaves a filed ticket alone, so the card sat at building with
+no owner until the lead asked why). `tickets.sweep` now reads such a ticket's line and, when `triage_claimed` reads a
+claim on it, closes it through `close_none`; a filed ticket nobody claimed is left as before, and a claim that cannot
+be read closes nothing. `close_none` releases the claim of any issue it closes (`drop_triage_claim`), said on its
+line.
+
 ## 0.77.0 - 2026-12-05 PT
 
 Additive; no host call site has to change. A host's issue client used with `mirrors.sentry_sweep` needs a `reopen(number,

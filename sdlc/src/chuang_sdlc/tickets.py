@@ -47,7 +47,7 @@ _HOST = _tenant.Layered('tickets', {   # a tenant's wiring layered over it (tena
     'decide_letter': None,  # (number, choice, title, url, priority, owner, held, ranked, target) -> (subject, text)
     'people': {},           # {'triager', 'default_owner', 'captain'}: session or person names on the Owner field
     'labels': {},           # {'triage', 'member_title', 'admin_ask', 'change_order'}: the host's label names, none by default
-    'collections': {},      # {'loe', 'starts'}: the host's record collections, none by default
+    'collections': {},      # {'loe', 'starts', 'triage'}: the host's record collections, none by default
     'default_area': '',     # the Area of a bug whose feature has none, and of a triaged alert naming none
     'change_order_area': '',  # the Area a ship's change order is filed under
     'card_fields': {},      # {key: field name}: more fields board_items reads onto each card
@@ -1934,9 +1934,44 @@ def close_none(number: int, why: str, run=None, cfg: dict = None) -> str:
     refused close is a WARNING the next sweep tries again."""
     run = _run(run)
     if run.close_issue(int(number), 'not_planned', NONE_COMMENT.format(why=why or 'no reason given')):
-        return f'tickets: #{number} closed as not planned: Triage: none ({why})'
+        return f'tickets: #{number} closed as not planned: Triage: none ({why})' + drop_triage_claim(number)
     return (f'WARNING: tickets: #{number} not closed for its Triage: none line '
             f'(GitHub: {(getattr(run, "error", "") or "").strip()[:120]}); the next sweep tries again')
+
+
+def _triage_claims():
+    """(the host's record store, its triage claims collection), or (None, '') when the host wired either none."""
+    col = (_HOST['collections'] or {}).get('triage') or ''
+    store = host_store() if col else None
+    return (store, col) if store is not None else (None, '')
+
+
+def triage_claimed(number: int) -> bool:
+    """Whether a triage pass's claim holds this issue (the host's `triage` collection, configure(collections=)); False
+    with no store or collection wired, and when the claim cannot be read: an issue is closed on a claim that was read,
+    never on a guess."""
+    store, col = _triage_claims()
+    if store is None:
+        return False
+    try:
+        return bool(store.get(col, str(int(number))))
+    except Exception:   # noqa: BLE001 - unread: the next sweep asks again
+        return False
+
+
+def drop_triage_claim(number: int) -> str:
+    """The triage claim on a closed issue released, so the claim's record never outlives it: '; its triage claim
+    released', '' when there was none (or no store), and the refusal said when the store would not drop it."""
+    store, col = _triage_claims()
+    if store is None:
+        return ''
+    try:
+        if not store.get(col, str(int(number))):
+            return ''
+        store.delete(col, str(int(number)))
+    except Exception as e:   # noqa: BLE001 - the close stands whatever the store does
+        return f'; its triage claim NOT released ({type(e).__name__})'
+    return '; its triage claim released'
 
 
 def unlabel_none(number: int, why: str, run=None) -> str:
@@ -1955,7 +1990,8 @@ def sweep(run=None, cfg: dict = None, mail=None) -> list:
     """Every open issue off the Project whose newest `Triage:` line, in a comment by the repository's owner (nobody
     else's line counts), names a priority: triaged. `Triage: none (why)` on such an issue closes it as not planned
     (close_none, 0.8.1); an issue already on the Project (its
-    `area:` label) is left, except a ticket still carrying the triage label: its line is the triager's decision,
+    `area:` label) is left, except one a triage pass claimed and answered `none`, closed the same way with its claim
+    released (triage_claimed, 0.78.0), and except a ticket still carrying the triage label: its line is the triager's decision,
     applied by `decide`: a P1 is now, P2 to P4 the backlog at that priority and owner, `Triage: backlog` the backlog
     with neither; a ticket carrying the admin-ask label is now whatever its rank; and its `Triage: none (why)` takes
     the label off and leaves it open (unlabel_none, 0.70.0). A line's `LOE:` is the ticket's
@@ -1968,12 +2004,17 @@ def sweep(run=None, cfg: dict = None, mail=None) -> list:
     for i in issues:
         names = [(lb.get('name') or '') for lb in i.get('labels') or []]
         waiting = label('triage') in names
-        if any(n.startswith(AREA_PREFIX) for n in names) and not waiting:
-            continue
+        filed = any(n.startswith(AREA_PREFIX) for n in names) and not waiting
         mine = '\n'.join(c.get('body') or '' for c in i.get('comments') or []
                          if ((c.get('author') or {}).get('login') or '').lower() == repo_owner(cfg))
         t = triage_line(mine)
         if not t:
+            continue
+        if filed:
+            # 0.78.0 (SMADPickleBot #2992): a filed ticket is left, except one a triage pass claimed and answered
+            # `none`: the claim put its card in the shipyard as building, and nothing took it out again.
+            if 'none' in t and triage_claimed(i['number']):
+                lines.append(close_none(i['number'], t['none'], run, cfg))
             continue
         if 'none' in t:
             lines.append(unlabel_none(i['number'], t['none'], run) if waiting

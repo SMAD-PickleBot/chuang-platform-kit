@@ -263,6 +263,9 @@ class Store:
         self.merges.append((c, i, d))
         self.docs[(c, i)] = dict(self.docs.get((c, i)) or {}, **d)
 
+    def delete(self, c, i):
+        self.docs.pop((c, i), None)
+
 
 print('wiring')
 try:
@@ -560,6 +563,38 @@ gh.error = 'HTTP 403 Resource not accessible'
 check('a refused close is a WARNING the next sweep tries again', T.close_none(91, 'x', gh),
       'WARNING: tickets: #91 not closed for its Triage: none line (GitHub: HTTP 403 Resource not accessible); '
       'the next sweep tries again')
+gh = fresh({95: {'title': 'Filed, claimed', 'labels': ['area:product'], 'comments': [mine('Triage: none (a duplicate of #94)')]},
+            96: {'title': 'Filed, unclaimed', 'labels': ['area:product'], 'comments': [mine('Triage: none (done)')]},
+            97: {'title': 'Alert, claimed', 'comments': [mine('Triage: none (passed on its retry)')]},
+            98: {'title': 'Filed, claimed, ranked', 'labels': ['area:product'], 'comments': [mine('Triage: P1')]}})
+check('0.78.0: with no triage collection wired, a filed ticket answered none is left as before and no claim is asked for',
+      (T.sweep(fresh({95: {'title': 'F', 'labels': ['area:product'], 'comments': [mine('Triage: none (x)')]}})), T.triage_claimed(95)),
+      ([], False))
+T.configure(collections={'triage': 'claims'})
+for n in (95, 97, 98):
+    ST.docs[('claims', str(n))] = {'by': 'a pass', 'issue': n}
+lines = T.sweep(gh)
+check("0.78.0 (SMADPickleBot #2992): a filed ticket a triage pass claimed and answered none is closed as not planned and "
+      "its claim released; the same ticket unclaimed is left; an alert's claim goes with its close; a claimed ticket "
+      "whose line ranks it keeps its claim",
+      (lines, [c[:2] for c in gh.closed], sorted(i for c, i in ST.docs if c == 'claims')),
+      (['tickets: #95 closed as not planned: Triage: none (a duplicate of #94); its triage claim released',
+        'tickets: #97 closed as not planned: Triage: none (passed on its retry); its triage claim released'],
+       [(95, 'not_planned'), (97, 'not_planned')], ['98']))
+
+
+class _Deaf(Store):
+    def get(self, c, i):
+        raise OSError('the store is out of reach')
+
+
+_keep_st = ST
+ST = _Deaf()
+check('  a claim that cannot be read closes nothing: an issue is closed on a claim that was read, never a guess',
+      (T.triage_claimed(98), T.sweep(fresh({99: {'title': 'F', 'labels': ['area:product'], 'comments': [mine('Triage: none (x)')]}}))),
+      (False, []))
+ST = _keep_st
+del ST.docs[('claims', '98')]
 gh = fresh({85: {'title': 'Configured mail'}}, {'IT_85': {'number': 85, 'status': 'Backlog', 'light': ''}})
 told = []
 T.configure(mail=lambda to, text, subject: told.append(to) or 'mailed by the host')
