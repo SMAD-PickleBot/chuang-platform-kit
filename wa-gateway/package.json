@@ -11,7 +11,7 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
-    "baileys": "6.7.24",
+    "baileys": "7.0.2",
     "pino": "9.6.0"
   }
 }

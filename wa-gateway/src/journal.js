@@ -34,10 +34,12 @@ class Journal {
       ?? data.fileMessageData?.caption ?? '';
     this.messages.set(key.id, {
       id: key.id, key: { remoteJid: key.remoteJid, id: key.id, fromMe: Boolean(key.fromMe), participant: key.participant },
-      chatId: shapes.toChatId(key.remoteJid), outgoing: Boolean(key.fromMe), sentByGateway: Boolean(ours),
+      chatId: shapes.toChatId(shapes.phoneFirst(key.remoteJid, key.remoteJidAlt)), outgoing: Boolean(key.fromMe),
+      sentByGateway: Boolean(ours),
       timestamp: Number(msg.messageTimestamp) || Math.floor(this.now() / 1000),
       typeMessage: data.typeMessage || 'unknown', text, raw: msg.message || null,
-      sender: shapes.toChatId(key.fromMe ? '' : (key.participant || key.remoteJid)), senderName: msg.pushName || '',
+      sender: shapes.toChatId(key.fromMe ? '' : (shapes.phoneFirst(key.participant, key.participantAlt)
+        || shapes.phoneFirst(key.remoteJid, key.remoteJidAlt))), senderName: msg.pushName || '',
     });
     this.save();
   }

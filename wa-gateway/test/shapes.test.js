@@ -57,6 +57,20 @@ const incoming = (message, extra = {}) => ({
   messageTimestamp: 1796334000, pushName: 'Pat', message, ...extra,
 });
 
+test('incoming on Baileys 7: a sender or a chat named by WhatsApp\'s own id is reported by its phone number when given', () => {
+  const inGroup = S.webhookFor({ ...incoming({ conversation: 'In!' }),
+    key: { remoteJid: GROUP, id: 'M7', fromMe: false, participant: '99887766@lid', participantAlt: '15550002222@s.whatsapp.net' } },
+  { instance: '7105', wid: ME });
+  assert.equal(inGroup.senderData.sender, '15550002222@c.us');
+  const direct = S.webhookFor({ ...incoming({ conversation: 'hi' }),
+    key: { remoteJid: '99887766@lid', remoteJidAlt: '15550002222@s.whatsapp.net', id: 'M8', fromMe: false } },
+  { instance: '7105', wid: ME });
+  assert.deepEqual([direct.senderData.chatId, direct.senderData.sender], ['15550002222@c.us', '15550002222@c.us']);
+  // with no phone number given, the id is passed on as it came
+  assert.equal(S.phoneFirst('99887766@lid', ''), '99887766@lid');
+  assert.equal(S.phoneFirst('15550002222@s.whatsapp.net', '99887766@lid'), '15550002222@s.whatsapp.net');
+});
+
 test('incoming: a plain text is incomingMessageReceived textMessage with sender and chat', () => {
   const hook = S.webhookFor(incoming({ conversation: 'In!' }), { instance: '7105', wid: ME });
   assert.equal(hook.typeWebhook, 'incomingMessageReceived');

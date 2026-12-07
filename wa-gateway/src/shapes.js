@@ -195,6 +195,14 @@ function quotedFrom(ctx) {
   return { stanzaId: ctx.stanzaId, participant: toChatId(ctx.participant || ''), typeMessage, textMessage: text };
 }
 
+/** A jid by its phone number when Baileys gives one: version 7 may name a chat or a sender by WhatsApp's own id
+ * (`@lid`) with the phone number beside it (`remoteJidAlt`, `participantAlt`), and a caller knows people by phone. */
+function phoneFirst(jid, alt) {
+  const id = String(jid || '');
+  const other = String(alt || '');
+  return id.endsWith('@lid') && other.endsWith('@s.whatsapp.net') ? other : id;
+}
+
 /** The whole webhook for one Baileys message: incomingMessageReceived, or for this account's own message
  * outgoingMessageReceived (sent from another device, the phone) / outgoingAPIMessageReceived (sent by the gateway).
  * Null for a message GREEN-API would not report. */
@@ -202,9 +210,11 @@ function webhookFor(msg, { instance, wid, sentByGateway = false, chatName = '', 
   const data = messageData(msg.message, media);
   if (!data) return null;
   const key = msg.key || {};
-  const chatId = toChatId(key.remoteJid);
+  const chat = phoneFirst(key.remoteJid, key.remoteJidAlt);
+  const chatId = toChatId(chat);
   const group = chatId.endsWith('@g.us');
-  const sender = key.fromMe ? toChatId(wid) : toChatId(group ? (key.participant || '') : key.remoteJid);
+  const sender = key.fromMe ? toChatId(wid)
+    : toChatId(group ? phoneFirst(key.participant || '', key.participantAlt) : chat);
   const typeWebhook = !key.fromMe ? 'incomingMessageReceived'
     : sentByGateway ? 'outgoingAPIMessageReceived' : 'outgoingMessageReceived';
   return {
@@ -231,5 +241,5 @@ function stateWebhook(connection, { instance, wid }) {
 }
 
 module.exports = {
-  toJid, toChatId, METHODS, groupData, stateWord, messageData, webhookFor, stateWebhook,
+  toJid, toChatId, phoneFirst, METHODS, groupData, stateWord, messageData, webhookFor, stateWebhook,
 };
