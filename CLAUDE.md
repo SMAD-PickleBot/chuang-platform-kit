@@ -70,6 +70,10 @@ and the session that bumps it installs it on the desktop at once (`claude plugin
     for each distribution whose `pyproject.toml` version has none. So the version bump is still the author's, in the
     commit that changes a distribution; nobody runs `git tag` by hand. `python scripts/release.py --dry-run` says what
     a release would do.
+  - **The Dock is held by two roles in `config/board.json`, `dock` and `dev`**, as on SMADPickleBot's board. The
+    board's light rule gives a card the one light of a column a single role holds, so with `dock` alone it wrote
+    ⏳ Warming back a second after the tests' pass wrote ✅ Ready (#211, 12/8/26); a column two roles share is left to
+    the pipeline. Any board with a `dock` section needs `stages.dev` too.
   - **A ship's end settles the board by itself**: each shipped ticket is closed in Ship, ✅ Shipped; the ship's change
     order is closed in Shipment; the SHIP card goes home to Dock; and each project pinning the kit behind its newest
     tags gets one "Move the kit's pins" ticket on its own board (SMADPickleBot's `tenants.REGISTRY` `pins` names the
