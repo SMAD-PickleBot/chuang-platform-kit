@@ -63,8 +63,13 @@
     "Action item": "action-item"
   },
   "release": {
-    "workflow": "",
-    "ref": "main"
+    "workflow": "release.yml",
+    "ref": "main",
+    "repo": "SMAD-PickleBot/chuang-platform-kit"
+  },
+  "dock": {
+    "branch": "dock",
+    "tests": "tests.yml"
   },
   "autopilot": {
     "tenant": "kit",
