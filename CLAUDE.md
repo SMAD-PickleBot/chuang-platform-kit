@@ -52,7 +52,26 @@ and the session that bumps it installs it on the desktop at once (`claude plugin
   `chuang-platform-kit @ git+https://github.com/genechuang/chuang-platform-kit@v<version>`
   in its requirements; Cloud Build installs it from the public repo. A slim image has no `git`: pin the tag tarball (`.../archive/refs/tags/v<version>.tar.gz`) there.
 - A tag is cut only from a green `main` (`.github/workflows/tests.yml`, Python
-  3.12 and 3.13).
+  3.12 and 3.13). **Read the head's Tests run before any tag; a local pass is not it**: from 12/3/26 to 12/8/26 every
+  Tests run of main stopped at Lint on one unused import, no suite ran on Linux, and tags were still cut by hand
+  (kit-tickets#208).
+- **The kit has its own board, and it releases from a dock** (kit-tickets#207; Gene, 12/7/26: the kit's board "with
+  all the functionality of existing Kanban boards"). Its tickets are GitHub Issues in the kit's tickets repository on
+  the Project named in `config/board.json`.
+  - **Every commit names its ticket**: a `Ticket: #N` trailer for an open ticket of that board, or `Ticket: none
+    (why)`. A clone turns the hooks on once: `git config core.hooksPath scripts/git-hooks`. The commit hook starts
+    the ticket's card and sends its working time, so its Actual fills in beside its Estimate.
+  - **The tool is `python scripts/tickets.py`** (start, status, eta, light, done, new, labels), a few lines over
+    `chuang_sdlc.tenant_tool`, the one copy every tenant board runs.
+  - **Ready commits go to the `dock` branch**: `git push origin HEAD:dock`. The push lands their cards in the Dock,
+    ⏳ Warming, and the Tests run of that head turns them ✅ Ready. The clone's pre-push hook refuses a push to main.
+  - **The board's 🚢 SHIP card releases the dock**: `.github/workflows/release.yml` runs `scripts/release.py`, which
+    moves main up to the dock's head (a fast-forward only, and only a head whose own Tests run passed) and cuts a tag
+    for each distribution whose `pyproject.toml` version has none. So the version bump is still the author's, in the
+    commit that changes a distribution; nobody runs `git tag` by hand. `python scripts/release.py --dry-run` says what
+    a release would do.
+  - **A fix a host cannot wait a ship for** goes straight to main and says why:
+    `KIT_MAIN_FIX="<why>" git push origin HEAD:main`, then the release workflow by hand for its tag.
 - **Breaking a function's signature is a minor-version bump and a line in
   CHANGELOG.md** naming the host call sites to change. The hosts' suites import
   the kit, so a change here is proven there before the host bumps its pin.

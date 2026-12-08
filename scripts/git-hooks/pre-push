@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Git's pre-push hook for this repository (on a clone by `git config core.hooksPath scripts/git-hooks`).
+# The kit is released from its dock (chuang-platform-kit-tickets#207): ready commits are pushed to the `dock`
+# branch, its Tests run turns their cards Ready, and the board's SHIP card moves main up to the dock's head and cuts
+# the tags (.github/workflows/release.yml). So a push to main from a clone is refused, with the way in.
+# A fix a host project cannot wait a ship for goes straight to main and says why:
+#     KIT_MAIN_FIX="<why it cannot wait>" git push origin HEAD:main
+# The hook reads the refs git gives it on stdin: <local ref> <local sha> <remote ref> <remote sha>.
+while read -r _local _lsha remote _rsha; do
+  if [ "$remote" = "refs/heads/main" ]; then
+    if [ -n "$KIT_MAIN_FIX" ]; then
+      echo "pre-push: main pushed directly, a fix that cannot wait: $KIT_MAIN_FIX" >&2
+      continue
+    fi
+    echo "pre-push: refused. The kit ships from its dock: git push origin HEAD:dock, and the board's SHIP card releases it." >&2
+    echo "pre-push: a fix a host cannot wait for: KIT_MAIN_FIX=\"<why>\" git push origin HEAD:main" >&2
+    exit 1
+  fi
+done
+exit 0
