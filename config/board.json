@@ -10,6 +10,7 @@
     "next",
     "shipyard",
     "dock",
+    "dev",
     "shipping",
     "shipped"
   ],
@@ -23,6 +24,7 @@
     "next": "On Deck",
     "shipyard": "Shipyard",
     "dock": "Dock",
+    "dev": "Dock",
     "shipping": "Ship",
     "shipped": "Ship",
     "failed": "Shipwreck",
