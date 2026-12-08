@@ -13,6 +13,14 @@ test('a structured line is sent with its severity, and its digits are cut', () =
   assert.equal(S.entry('{"level":30,"msg":"answered","method":"sendMessage"}').severity, 'INFO');
 });
 
+test('a line Baileys warns with on every healthy connect is sent at INFO, any other warning still as one', () => {
+  const sync = '{"level":40,"msg":"Timeout in AwaitingInitialSync, forcing state to Online and flushing buffer"}';
+  assert.equal(S.entry(sync).severity, 'INFO');
+  assert.equal(S.entry('{"level":40,"msg":"USync fetch yielded no results"}').severity, 'INFO');
+  assert.equal(S.entry('{"level":40,"msg":"refused","err":"bad-request"}').severity, 'WARNING');
+  assert.equal(S.entry('{"level":50,"msg":"Timeout in AwaitingInitialSync"}').severity, 'ERROR');
+});
+
 test('anything that is not the gateway\'s structured log never leaves the box', () => {
   for (const line of ['Closing session: SessionEntry {', '  remoteIdentityKey: <Buffer 05 e6 8f>', '}', '',
                       '{not json', '[1,2]', '"text"', '{"msg":"no level"}', '{"level":99,"msg":"unknown level"}']) {

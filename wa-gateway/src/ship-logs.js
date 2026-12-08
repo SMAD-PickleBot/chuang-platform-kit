@@ -23,6 +23,14 @@
 
 const SEVERITY = { 10: 'DEBUG', 20: 'DEBUG', 30: 'INFO', 40: 'WARNING', 50: 'ERROR', 60: 'CRITICAL' };
 const DROP = new Set(['pid', 'hostname', 'time', 'level']);
+// Lines Baileys writes at warn on every healthy connect or lookup. Shipped at INFO: a WARNING that fires on every
+// start teaches its reader to ignore warnings. Each with why it is routine.
+const ROUTINE = [
+  // The gateway asks for no history, so Baileys 7's initial sync always times out and it goes online: expected.
+  /^Timeout in AwaitingInitialSync/,
+  // A lookup for a number that has no WhatsApp devices to report: an answer, not a failure.
+  /^USync fetch yielded no results/,
+];
 const MAX_CHARS = 4000;
 const BATCH_MS = 5000;
 const MAX_BATCH = 200;
@@ -55,7 +63,8 @@ function entry(line) {
   delete payload.msg;
   let body = JSON.stringify(payload);
   if (body.length > MAX_CHARS) body = JSON.stringify({ message: payload.message, cut: body.slice(0, MAX_CHARS) });
-  return { severity: SEVERITY[rec.level], payload: JSON.parse(body) };
+  const routine = rec.level === 40 && ROUTINE.some((rx) => rx.test(payload.message));
+  return { severity: routine ? 'INFO' : SEVERITY[rec.level], payload: JSON.parse(body) };
 }
 
 /** The entries:write body for a batch of `entry()` results. */
