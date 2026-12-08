@@ -70,6 +70,10 @@ and the session that bumps it installs it on the desktop at once (`claude plugin
     for each distribution whose `pyproject.toml` version has none. So the version bump is still the author's, in the
     commit that changes a distribution; nobody runs `git tag` by hand. `python scripts/release.py --dry-run` says what
     a release would do.
+  - **A ship's end settles the board by itself**: each shipped ticket is closed in Ship, ✅ Shipped; the ship's change
+    order is closed in Shipment; the SHIP card goes home to Dock; and each project pinning the kit behind its newest
+    tags gets one "Move the kit's pins" ticket on its own board (SMADPickleBot's `tenants.REGISTRY` `pins` names the
+    projects). A failed release puts its tickets in Shipwreck, 🔴 Wrecked, and files no pin ticket.
   - **The board hears this repository through its webhook to the push decider** (made 12/8/26: `push` and
     `workflow_run`, beside the tickets repository's own for issues and comments). Without it a dock push lands no
     card and a release's end closes none. SMADPickleBot's `scripts/board-bootstrap.py hook <owner/repo>` makes it
