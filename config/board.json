@@ -66,6 +66,11 @@
     "workflow": "",
     "ref": "main"
   },
+  "autopilot": {
+    "tenant": "kit",
+    "project": "smad-pickleball",
+    "topic": "desktop-tasks"
+  },
   "fields": {
     "Status": {
       "id": "PVTSSF_lADOFMgdfc4BtbALzhrkkII",

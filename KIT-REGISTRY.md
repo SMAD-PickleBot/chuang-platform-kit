@@ -1335,6 +1335,28 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `using(key, **modules)` | Run the block as tenant `key`, each module's wiring (`tickets=`, `listeners=`, `scrum=`, `moves=`, dicts of the names that module's configure() takes) laid over the host's. A module or a name the module does not take is refused, before anything runs. |
 | `current()` | The key of the tenant whose layer is in force, '' outside any. |
 
+## `chuang_sdlc.tenant_tool`: A tenant board's ticket tool, the one copy (0.79.0; chuang-platform-kit-tickets#207).
+
+| Name | Purpose |
+|---|---|
+| `class Tool` | One tenant board's ticket tool. `config` answers the board's config (a dict); `tenant` is its key in the autopilot's registry, the prefix of its records; `host_project` the Google Cloud project holding the autopilot's record store and `topic`; `owner` the ses… |
+| `Tool.run()` | The board's GitHub client, made once (chuang_sdlc.tickets.Client over the kit's token). |
+| `Tool.install()` | chuang_sdlc.tickets and its signature told this board once: its config, its client, its people (the owner as triager, default owner and captain), no record store. Returns the tool, so a module can say `TOOL = Tool(...).install()`. |
+| `Tool.token()` | The developer's own Google sign-in, never a service account from the environment. |
+| `Tool.store()` | The autopilot's record store in the host project, on `token()`. |
+| `Tool.mark_started(numbers, now=)` | `<tenant>__ticket_starts/<n>` {at_epoch, first_epoch} for the tickets just started: at_epoch moves with every start, first_epoch is kept from the first. Written before the card moves. Best effort; the count. |
+| `Tool.mark_moved(numbers, now=)` | `<tenant>__board_moves/<n>` {at_epoch}: the pipeline's own mark on a move this tool is about to make, which the board's guard lets stand (moves.pipeline_marked). Best effort; the count. |
+| `Tool.committed_event(numbers, now=, lines=)` | One commit's ticket.committed: tickets.loe_event plus `tenant`, so the autopilot records it against this board, never against another board's ticket of the same number. |
+| `Tool.publish_committed(numbers, now=, lines=)` | The detached `loe-actual` run of a commit naming tickets: one ticket.committed on the host's topic, in the kit's envelope with the type as an attribute. The line to print; a refused publish is a WARNING line. |
+| `Tool.after_commit(numbers, popen=)` | After the check passes a commit naming tickets: the event published by a detached `loe-actual` run of the tenant's own script, hidden, so the commit never waits. A failed spawn is ignored; nothing while `publish` is off. |
+| `Tool.check(message)` | (ok, line) for a commit message, by tickets.check on this board with the tool's two rules. |
+| `Tool.check_file(path, out=)` | The commit-msg hook: the message checked, and for one that passes naming tickets, each started (the Shipyard, never a step back) and the commit event sent by a detached run. 0 passes, 1 refuses. |
+| `Tool.start(numbers, out=)` | `start N ...`: the start marked, then the cards to the Shipyard; 1 when any did not move. |
+| `Tool.done(numbers, release=, note=)` | These tickets to Ship and closed: the move marked first, the column and its Light, the commit as the Release, then the issue closed with one signed comment. [(number, ok)]; a ticket whose card did not move is not closed. |
+| `Tool.make_labels()` | The repository's kind labels (config `labels`) and one `area:<area>` label an Area, made where missing. |
+| `Tool.new(argv)` | `new`, by tickets.file_new: its guards (Area, Priority, the open-issue sweep, the estimate, the reuse line), then the filing; the estimate scaled only when the tool calibrates. |
+| `Tool.main(argv=, out=)` | The command line; 2 with the usage for a command it does not know. |
+
 ## `chuang_sdlc.testing`: A fake GitHub for a host's suites of the ship's pull request (chuang_sdlc.ship_pr) and the shipped…
 
 | Name | Purpose |

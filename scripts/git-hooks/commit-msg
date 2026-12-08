@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Git's commit-msg hook for this repository (on a clone by `git config core.hooksPath scripts/git-hooks`).
+# 1. A pin the commit adds or moves in a dependency manifest is checked against its registry: claude-shared's
+#    hooks/pin_check.py, found beside this clone; no claude-shared there passes.
+# 2. Every commit names its ticket (chuang-platform-kit-tickets#207): a `Ticket: #N` trailer for an open issue of the
+#    kit's board, or `Ticket: none (why)` (scripts/tickets.py check). A commit naming a ticket starts its card and
+#    sends its working time to the board's autopilot.
+# A missing Python lets the commit through; the ticket check runs on the checkout's own code and needs no install.
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+py=python; command -v "$py" >/dev/null 2>&1 || py=python3
+command -v "$py" >/dev/null 2>&1 || exit 0
+pincheck="$(dirname "$root")/claude-shared/hooks/pin_check.py"
+if [ -f "$pincheck" ]; then
+  "$py" "$pincheck" check "$1" --repo "$root" || exit 1
+fi
+[ -f "$root/scripts/tickets.py" ] || exit 0
+PYTHONIOENCODING=utf-8 exec "$py" "$root/scripts/tickets.py" check "$1"

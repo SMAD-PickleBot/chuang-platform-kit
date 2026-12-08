@@ -3,6 +3,19 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.79.0 - 2026-12-08 PT
+
+Additive; no host call site has to change. **A tenant board's ticket tool is one module, `chuang_sdlc.tenant_tool`**
+(chuang-platform-kit-tickets#207: the kit's own board brought to everything its host's does). A project whose board
+another project's autopilot serves needs a small tool of its own: the commit-msg hook's check, `start`, `done`, `new`,
+`labels`, and the three things the autopilot is fed (the start mark under `<tenant>__ticket_starts`, the move mark
+under `<tenant>__board_moves`, one `ticket.committed` carrying `tenant`). The first tenant wrote all of it in its own
+`scripts/tickets.py`, 280 lines, and the kit's board would have been the second copy. `tenant_tool.Tool(config=,
+tenant=, host_project=, owner=, script=)` is that file with the project's names taken out; `install()` tells
+`tickets` the board, and `main()` is the command line. The kit's own `scripts/tickets.py` is its first user, with
+`scripts/git-hooks/commit-msg` (a `Ticket:` trailer on every kit commit) and the autopilot's names in
+`config/board.json` `autopilot`. A tenant that has its own copy moves onto the module when it next touches the file.
+
 ## 0.78.0 - 2026-12-07 PT
 
 Additive; no host call site has to change. A host opts in with `tickets.configure(collections={'triage': <its triage
