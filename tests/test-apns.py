@@ -14,7 +14,6 @@ Pinned (the positive case first, offline, the transport a stand-in `post`):
 
 Run:  python -B tests/test-apns.py
 """
-import json
 import os
 import sys
 
