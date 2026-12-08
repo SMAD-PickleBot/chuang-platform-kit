@@ -1824,6 +1824,14 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `write(folder, files)` | Each file and its `.rc` into `folder`, LF-ended (a Windows interpreter's CRLF would leave a '\r' in the script's `$(...)`). |
 | `main(argv=, out=)` | `reads DIR FUNCTION PROJECT REGION KIND [--revision R] [--bus] [--id-token]`: the files written and 0, or 3 with the refusal's reason on the last line and nothing written. |
 
+## `chuang_sdlc.cicd.tags`: A repository of several distributions released by one ship: what it may do and which tags it cuts (…
+
+| Name | Purpose |
+|---|---|
+| `version_of(pyproject_text)` | The `version = "..."` of a pyproject.toml's text ('' when it names none): the first such line, which is the `[project]` table's in every pyproject this reads. |
+| `due(dists, versions, tags)` | [(distribution, tag)] for every distribution whose current version has no tag yet, in `dists`' order. `dists` is name -> tag prefix; `versions` name -> its version; `tags` the tags the repository has. A distribution with no version read is left out (its calle… |
+| `plan(head, main, main_is_ancestor, tests_passed, dists, versions, tags)` | What one release does: {'ok', 'push_main', 'tags': [(distribution, tag)], 'lines': [...]}. |
+
 ## `chuang_alerts.backlog`: A Pub/Sub subscription stuck before its dead letters: each subscription's backlog read from Cloud M…
 
 | Name | Purpose |

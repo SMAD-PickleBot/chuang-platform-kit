@@ -16,6 +16,12 @@ tenant=, host_project=, owner=, script=)` is that file with the project's names 
 `scripts/git-hooks/commit-msg` (a `Ticket:` trailer on every kit commit) and the autopilot's names in
 `config/board.json` `autopilot`. A tenant that has its own copy moves onto the module when it next touches the file.
 
+**And a repository of several distributions is released by one rule, `chuang_sdlc.cicd.tags`** (the same ticket,
+step 5): `plan()` says whether main may move up to the dock's head (a fast-forward only, and a head main does not
+hold only when its own tests passed) and which tags are due (one for each distribution whose pyproject version has
+none), from facts its caller read. The kit's `scripts/release.py` is the git around it and
+`.github/workflows/release.yml` runs it, which the kit's board starts from its SHIP card.
+
 ## 0.78.0 - 2026-12-07 PT
 
 Additive; no host call site has to change. A host opts in with `tickets.configure(collections={'triage': <its triage

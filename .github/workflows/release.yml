@@ -1,0 +1,37 @@
+name: Release
+
+# The kit's ship (chuang-platform-kit-tickets#207): started by the kit's board when its SHIP card is dragged to Ship
+# (the board's autopilot dispatches this workflow and settles the Dock's cards on its end), or by hand.
+#
+# scripts/release.py moves main up to the dock's head and cuts a tag for each distribution whose version has none.
+# It runs no suite: a head main does not hold is released only when that head's own Tests run passed, so what was
+# tested on the dock is what ships, built and tested once.
+
+on:
+  workflow_dispatch:
+
+# one release at a time; a second waits for the first
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write   # main and the tags
+      actions: read     # the dock head's Tests run
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Release the dock
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/release.py
