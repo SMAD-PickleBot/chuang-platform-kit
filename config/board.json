@@ -137,6 +137,26 @@
         "Internal tools": "5385a2da",
         "Infra": "08e5bdac"
       }
+    },
+    "Estimate": {
+      "id": "PVTF_lADOFMgdfc4BtbALzhtFVec",
+      "type": "number"
+    },
+    "Actual": {
+      "id": "PVTF_lADOFMgdfc4BtbALzhtFVeg",
+      "type": "number"
+    },
+    "LOE original": {
+      "id": "PVTF_lADOFMgdfc4BtbALzhtFVek",
+      "type": "number"
+    },
+    "ETA": {
+      "id": "PVTF_lADOFMgdfc4BtbALzhtFVeo",
+      "type": "date"
+    },
+    "Release": {
+      "id": "PVTF_lADOFMgdfc4BtbALzhtFVes",
+      "type": "text"
     }
   }
 }
