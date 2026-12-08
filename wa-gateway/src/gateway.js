@@ -57,6 +57,7 @@ function tokenFits(given) {
 const masked = (s) => String(s || '').replace(/\d(?=\d{4})/g, '*');
 
 const state = { sock: null, connection: 'close', wid: '', sentIds: new Set(), started: Date.now() };
+const unread = require('./undecrypted').tracker(log);
 const journal = new Journal(path.join(CONF.dir, 'journal.json'));
 
 // --- the socket -------------------------------------------------------------------------------------------------
@@ -104,6 +105,7 @@ async function start() {
   sock.ev.on('contacts.upsert', (cs) => journal.contacts(cs));
   sock.ev.on('contacts.update', (cs) => journal.contacts(cs));
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    for (const m of messages) unread.see(m);   // what could not be decrypted, and what a retry then brought
     if (type !== 'notify') return;   // 'append' is history the phone syncs
     for (const m of messages) {
       if (!m.message || m.key?.remoteJid === 'status@broadcast') continue;
