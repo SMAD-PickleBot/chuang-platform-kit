@@ -70,6 +70,10 @@ and the session that bumps it installs it on the desktop at once (`claude plugin
     for each distribution whose `pyproject.toml` version has none. So the version bump is still the author's, in the
     commit that changes a distribution; nobody runs `git tag` by hand. `python scripts/release.py --dry-run` says what
     a release would do.
+  - **The board hears this repository through its webhook to the push decider** (made 12/8/26: `push` and
+    `workflow_run`, beside the tickets repository's own for issues and comments). Without it a dock push lands no
+    card and a release's end closes none. SMADPickleBot's `scripts/board-bootstrap.py hook <owner/repo>` makes it
+    again; `config/board.json` `dock` and `release` name the branch, the Tests workflow and the release workflow.
   - **A fix a host cannot wait a ship for** goes straight to main and says why:
     `KIT_MAIN_FIX="<why>" git push origin HEAD:main`, then the release workflow by hand for its tag.
 - **Breaking a function's signature is a minor-version bump and a line in
