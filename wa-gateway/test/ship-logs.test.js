@@ -21,6 +21,18 @@ test('a line Baileys warns with on every healthy connect is sent at INFO, any ot
   assert.equal(S.entry('{"level":50,"msg":"Timeout in AwaitingInitialSync"}').severity, 'ERROR');
 });
 
+test('one failed try at decrypting, which Baileys retries, is a WARNING; any other error is still an ERROR', () => {
+  const err = '"err":{"code":"NO_SESSION","message":"decryptWhisper failed: SessionNotFound","name":"SignalError"}';
+  assert.equal(S.entry(`{"level":50,"msg":"failed to decrypt message",${err}}`).severity, 'WARNING');
+  assert.equal(S.entry(`{"level":50,"msg":"transactWith failed, rolling back",${err}}`).severity, 'WARNING');
+  assert.equal(S.entry('{"level":50,"msg":"failed to decrypt message","err":{"message":"Bad MAC"}}').severity, 'WARNING');
+  // the same words with a cause no retry cures, or with none, stay an error
+  assert.equal(S.entry('{"level":50,"msg":"transactWith failed, rolling back","err":{"message":"ENOSPC: no space left"}}').severity, 'ERROR');
+  assert.equal(S.entry('{"level":50,"msg":"failed to decrypt message"}').severity, 'ERROR');
+  assert.equal(S.entry(`{"level":50,"msg":"send failed",${err}}`).severity, 'ERROR');
+  assert.equal(S.entry('{"level":50,"msg":"an incoming message was never decrypted: no retry brought it","why":"No session record"}').severity, 'ERROR');
+});
+
 test('anything that is not the gateway\'s structured log never leaves the box', () => {
   for (const line of ['Closing session: SessionEntry {', '  remoteIdentityKey: <Buffer 05 e6 8f>', '}', '',
                       '{not json', '[1,2]', '"text"', '{"msg":"no level"}', '{"level":99,"msg":"unknown level"}']) {

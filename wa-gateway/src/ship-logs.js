@@ -31,6 +31,12 @@ const ROUTINE = [
   // A lookup for a number that has no WhatsApp devices to report: an answer, not a failure.
   /^USync fetch yielded no results/,
 ];
+// Lines Baileys writes at error for one try at decrypting an incoming message, before it asks the sender to send it
+// again (up to five times). On 12/7/26 a message that arrived on its retry two seconds later had already raised six
+// of these and an alert (SMADPickleBot #3040). Shipped at WARNING when the cause is one a retry can cure; the alarm
+// is undecrypted.js's own line for a message no retry brought.
+const RETRIED = [/^failed to decrypt message$/, /^transactWith failed, rolling back$/];
+const CURABLE = /SessionNotFound|No session|NO_SESSION|Bad MAC|BAD_MAC|PreKey|No matching sessions|Invalid PreKey/i;
 const MAX_CHARS = 4000;
 const BATCH_MS = 5000;
 const MAX_BATCH = 200;
@@ -64,7 +70,9 @@ function entry(line) {
   let body = JSON.stringify(payload);
   if (body.length > MAX_CHARS) body = JSON.stringify({ message: payload.message, cut: body.slice(0, MAX_CHARS) });
   const routine = rec.level === 40 && ROUTINE.some((rx) => rx.test(payload.message));
-  return { severity: routine ? 'INFO' : SEVERITY[rec.level], payload: JSON.parse(body) };
+  const retried = rec.level === 50 && RETRIED.some((rx) => rx.test(payload.message))
+    && CURABLE.test(JSON.stringify(rec.err == null ? '' : rec.err));
+  return { severity: routine ? 'INFO' : retried ? 'WARNING' : SEVERITY[rec.level], payload: JSON.parse(body) };
 }
 
 /** The entries:write body for a batch of `entry()` results. */

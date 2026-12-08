@@ -42,3 +42,21 @@ test('only so many ids are remembered, the oldest forgotten first', () => {
   for (const id of ['A', 'B', 'C']) t.see(stub(id));
   assert.deepEqual([...t.waiting.keys()], ['B', 'C']);
 });
+
+test('a message no retry brought in two minutes is said once at error, and a late arrival after that is said too', () => {
+  const lines = [];
+  const log = { warn: () => {}, info: (o, m) => lines.push(['info', o, m]), error: (o, m) => lines.push(['error', o, m]) };
+  const t = U.tracker(log);
+  t.see(stub('LATE', '120363000000000000@g.us'), 0);
+  t.see(stub('SOON'), 100000);
+  assert.equal(t.sweep(119999), 0);                 // not two minutes yet: nothing said
+  assert.equal(t.sweep(U.GIVE_UP_MS), 1);           // LATE has waited two minutes, SOON has not
+  assert.equal(t.sweep(U.GIVE_UP_MS + 1000), 0);    // said once, never again
+  assert.deepEqual(lines, [['error', { id: 'LATE', group: true, why: 'No session record', waited_s: 120 },
+    'an incoming message was never decrypted: no retry brought it']]);
+  assert.deepEqual([...t.waiting.keys()], ['SOON']);
+  assert.equal(t.see({ key: { id: 'LATE', remoteJid: '120363000000000000@g.us' }, message: { conversation: 'x' } }, 400000),
+    'recovered');
+  assert.deepEqual(lines[1], ['info', { id: 'LATE', group: true }, 'a message given up on as never decrypted arrived after all']);
+  assert.equal(t.lost.size, 0);
+});

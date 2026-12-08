@@ -58,6 +58,7 @@ const masked = (s) => String(s || '').replace(/\d(?=\d{4})/g, '*');
 
 const state = { sock: null, connection: 'close', wid: '', sentIds: new Set(), started: Date.now() };
 const unread = require('./undecrypted').tracker(log);
+setInterval(() => unread.sweep(), 30000).unref();   // a message no retry brought in two minutes is said at error
 const journal = new Journal(path.join(CONF.dir, 'journal.json'));
 
 // --- the socket -------------------------------------------------------------------------------------------------
