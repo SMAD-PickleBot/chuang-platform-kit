@@ -40,6 +40,7 @@ the push is redelivered. Every line shown passes chuang_platform_kit.redact.
 import json
 import logging
 import re
+import threading
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
@@ -57,6 +58,8 @@ LINE_CHARS = 300
 # answered at once, before any store read (fold); the first message after it writes them in (debounced). An instance
 # that restarts loses at most that minute of counts, never a first message or a fix.
 FOLD_SECONDS = 60
+_LOCKS = {}       # incident key: its lock in this process (debounced)
+_LOCKS_GUARD = threading.Lock()
 _FOLD = {}        # incident key: {'since': when the fold began, 'n', 'lines', 'last_at', 'revision'}
 _JOB_FULL = set()  # executions whose held lines are full or told: a later line adds nothing (on_job_line)
 FAILED_BUILD = ('FAILURE', 'TIMEOUT', 'INTERNAL_ERROR', 'EXPIRED')
@@ -829,8 +832,25 @@ def fold(ctx: Context, key: str, at: datetime, line: str, revision: str = '') ->
     return f'{key}: folded ({f["n"]} in memory since {pt(f["since"])})'
 
 
+def _key_lock(key: str):
+    """The process's one lock for an incident key."""
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault(key, threading.Lock())
+
+
 def debounced(ctx: Context, key: str, kind: str, name: str, entry: dict, line: str, at: datetime,
               good: str, link: str, revision: str = '') -> str:
+    """One error of an incident, decided while no other error of the same incident is (SMADPickleBot #3039). Lines
+    logged together are delivered together, each on its own thread of the one instance: on 12/7/26 six lines of one
+    event each read "no incident yet" before any had written one, and each told it, six messages for one failure,
+    and the roll-up 30 minutes later the same. The read, the decision, the message and the write are one step under
+    the incident's lock, so the first line tells and the rest are counted."""
+    with _key_lock(key):
+        return _debounced(ctx, key, kind, name, entry, line, at, good, link, revision)
+
+
+def _debounced(ctx: Context, key: str, kind: str, name: str, entry: dict, line: str, at: datetime,
+               good: str, link: str, revision: str = '') -> str:
     """An error for a schedule or a service: sent at once when nothing is open or the last message is 30
     minutes old, else counted for the next one. A service's error names its revision, kept on the incident so
     the sweep can tell a fix (a new revision serving) from a pause. A held schedule's (on_scheduler) attempts are
@@ -1144,7 +1164,12 @@ def same_revision(ctx: Context, inc: dict) -> bool:
     try:
         return rev in ctx.google.serving_revisions(inc['label'])
     except Exception as e:   # noqa: BLE001 - an unreadable service keeps the old behavior
-        _log().warning(f"alert mailer: {inc['label']}'s serving revision not read ({type(e).__name__})")
+        # A 404 is an answer, not a failed read: the source logs as a revision but is no Cloud Run service (a VM
+        # whose lines are shipped under that resource type, SMADPickleBot #3039), so its 'Fixed' stands. INFO.
+        missing = getattr(getattr(e, 'response', None), 'status_code', None) == 404
+        (_log().info if missing else _log().warning)(
+            f"alert mailer: {inc['label']}'s serving revision not read "
+            f"({'no such Cloud Run service' if missing else type(e).__name__})")
         return False
 
 

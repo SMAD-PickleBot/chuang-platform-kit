@@ -383,5 +383,65 @@ check("  the other arguments stay, --only still goes",
       (E.variant_of('', ['-u', 'x.py', '--only', 'a,b', '--task', 'billing']), E.variant_of('', ['--help'])),
       ('--task billing', None))
 
+# SMADPickleBot #3039: six lines of one event, delivered at once on six threads, are one message.
+import threading  # noqa: E402
+import time  # noqa: E402
+
+
+class SlowStore(Store):
+    """A store whose read takes long enough that, with no lock, every thread reads before any writes."""
+
+    def get(self, coll, key):
+        got = super().get(coll, key)
+        time.sleep(0.05)
+        return got
+
+
+cfg = configure()
+E._LOCKS.clear()
+slow, out_race, results = SlowStore(), Outbox(), []
+threads = [threading.Thread(target=lambda: results.append(
+    E.handle(service_line('2026-10-10T18:00:00Z'), ctx(slow, out_race, '2026-10-10T18:00:01')))) for _ in range(6)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()
+check('six lines of one event arriving at once are told once; the other five are counted or folded',
+      (len(out_race.sent), sorted(r.split(': ')[1].split(' ')[0] for r in results).count('told'), len(results)), (1, 1, 6))
+
+
+class NotFound(Exception):
+    response = type('R', (), {'status_code': 404})()
+
+
+class NoService(Google):
+    def __init__(self, err):
+        super().__init__()
+        self.err = err
+
+    def serving_revisions(self, service):
+        raise self.err
+
+
+class Levels(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.seen = []
+
+    def emit(self, record):
+        self.seen.append((record.levelname, record.getMessage()))
+
+
+levels = Levels()
+logging.getLogger('test-engine').addHandler(levels)
+logging.getLogger('test-engine').setLevel(logging.INFO)
+inc_vm = {'revision': 'wa-gateway', 'label': 'wa-gateway'}
+got_404 = E.same_revision(ctx(Store(), Outbox(), '2026-10-10T18:00:00', NoService(NotFound('404'))), inc_vm)
+got_err = E.same_revision(ctx(Store(), Outbox(), '2026-10-10T18:00:00', NoService(OSError('timeout'))), inc_vm)
+check("a source that is no Cloud Run service (404) is said at INFO and its Fixed stands; any other failed read is still a WARNING",
+      (got_404, got_err, levels.seen),
+      (False, False, [('INFO', "alert mailer: wa-gateway's serving revision not read (no such Cloud Run service)"),
+                      ('WARNING', "alert mailer: wa-gateway's serving revision not read (OSError)")]))
+
 print(f"\n{len(fails)} failure(s)")
 sys.exit(1 if fails else 0)

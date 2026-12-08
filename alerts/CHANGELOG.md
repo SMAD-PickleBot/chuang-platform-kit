@@ -1,5 +1,15 @@
 # chuang-alerts changelog
 
+## 0.5.2 (2026-12-07)
+
+- `engine.debounced` decides one error of an incident at a time (SMADPickleBot #3039). Lines logged together are
+  delivered together, each on its own thread of the one instance; six lines of one event each read "no incident yet"
+  before any had written one, and each told it: six first messages, and six roll-ups half an hour later. The read,
+  the decision, the message and the write are now one step under the incident's own lock in the process.
+- `engine.same_revision` says a 404 at INFO: a source that logs as a Cloud Run revision but is no Cloud Run service
+  (a VM whose lines are shipped under that resource type) has no serving revision to read, so its Fixed stands. Any
+  other failed read is still a WARNING.
+
 ## 0.5.1 (2026-11-28)
 
 - `engine.variant_of` leaves out where a run's result is told: `--reply-chat-id <chat>` (or `=<chat>`) and
