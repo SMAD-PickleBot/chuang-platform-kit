@@ -18,7 +18,12 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 sys.path.insert(0, os.path.join(ROOT, 'src'))
 sys.path.insert(0, os.path.join(ROOT, 'sdlc', 'src'))
 
-from chuang_sdlc import tenant_tool as TT, tickets as T  # noqa: E402
+from chuang_sdlc import signature, tenant_tool as TT, tickets as T  # noqa: E402
+
+# A box with no Claude session (a runner) signs with the default alone; set here as Tool.install() sets it, so the
+# suite reads the same on a developer's box and on Linux (0.79.0's first run failed on exactly this).
+signature.configure(default=('Crew', 'Claude session'))
+os.environ.pop('CLAUDE_PID', None)
 
 CFG = {'stages': {'shipyard': 'Shipyard', 'shipped': 'Ship'}, 'labels': {'feature': 'feature'},
        'fields': {'Area': {'options': {'Infra': 'a1'}}}}
