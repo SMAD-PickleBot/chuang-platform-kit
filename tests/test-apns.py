@@ -8,6 +8,8 @@ Pinned (the positive case first, offline, the transport a stand-in `post`):
 - token: an ES256 JWT the key's public half verifies, `iss` the team id and `iat` now, the key id in its header and
   no `exp` or `aud`
 - live_activity_end: event end at now, dismissed now unless told, content-state only when given
+- live_activity_update: event update at now with its content state, a stale date and an alert only when given; no
+  content state is a ValueError
 - refusals: 410 Unregistered and 400 BadDeviceToken are gone; 403 InvalidProviderToken and 429 are not; a body that
   is not JSON reads as no reason; the sandbox host on request
 - a transport that raises is Refused naming the error alone, never the token, the address or the bearer
@@ -71,6 +73,26 @@ check('live_activity_end: ended now and dismissed now; a dismissal and a content
       (A.live_activity_end(now=100), A.live_activity_end(now=100, dismissal=160, content_state={'a': 1})),
       ({'aps': {'timestamp': 100, 'event': 'end', 'dismissal-date': 100}},
        {'aps': {'timestamp': 100, 'event': 'end', 'dismissal-date': 160, 'content-state': {'a': 1}}}))
+
+check('live_activity_update: event update at now with the content state; a stale date and an alert only when given',
+      (A.live_activity_update(now=100, content_state={'a': 1}),
+       A.live_activity_update(now=100.9, content_state={'a': 1}, stale_date=400.2, alert={'title': 'T', 'body': 'B'})),
+      ({'aps': {'timestamp': 100, 'event': 'update', 'content-state': {'a': 1}}},
+       {'aps': {'timestamp': 100, 'event': 'update', 'content-state': {'a': 1}, 'stale-date': 400,
+                'alert': {'title': 'T', 'body': 'B'}}}))
+
+
+def _raises(call):
+    try:
+        call()
+    except ValueError as e:
+        return str(e)
+    return ''
+
+
+check('live_activity_update: no content state is refused, since APNs refuses the push',
+      (_raises(lambda: A.live_activity_update(now=100)), _raises(lambda: A.live_activity_update(now=100, content_state='x'))),
+      ('a Live Activity update carries its content state',) * 2)
 
 seen = [A.send(DEVICE, {}, 'B', 't', 'liveactivity', post=Post(status, text))
         for status, text in ((410, '{"reason":"Unregistered","timestamp":1}'), (400, '{"reason":"BadDeviceToken"}'),

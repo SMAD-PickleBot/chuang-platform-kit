@@ -52,6 +52,21 @@ def live_activity_end(now=None, dismissal=None, content_state: dict = None) -> d
     return {'aps': aps}
 
 
+def live_activity_update(now=None, content_state: dict = None, stale_date=None, alert: dict = None) -> dict:
+    """The payload that redraws a Live Activity while its app is closed: `event` update at `now` (epoch seconds) with
+    the activity's new `content_state`, which APNs requires (ValueError without one). `stale_date` (epoch seconds) is
+    when the system should show the activity as out of date; `alert` ({title, body}) lights the phone up and is
+    left out by default, so an update is silent. The `event: update` twin of live_activity_end (0.65.0)."""
+    if not isinstance(content_state, dict):
+        raise ValueError('a Live Activity update carries its content state')
+    aps = {'timestamp': int(now if now is not None else time.time()), 'event': 'update', 'content-state': content_state}
+    if stale_date is not None:
+        aps['stale-date'] = int(stale_date)
+    if alert:
+        aps['alert'] = dict(alert)
+    return {'aps': aps}
+
+
 def headers(bearer: str, topic: str, push_type: str, priority: int = 10, expiration: int = 0) -> dict:
     """The request's headers: the bearer, the topic (a Live Activity's is `<bundle id>.push-type.liveactivity`), the
     push type, the priority (10 at once, 5 when the device chooses) and the expiration (0: one try, never stored)."""

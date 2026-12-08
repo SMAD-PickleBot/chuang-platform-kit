@@ -2,6 +2,12 @@
 
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change.
 
+## 0.65.0 - 2026-12-08 PT
+
+**`apns.live_activity_update`: the payload that redraws a Live Activity while its app is closed** (kit-tickets#214,
+for SMADPickleBot #3056). The `event: update` twin of `live_activity_end`: the new content state, required, with a
+stale date and an alert only when given, so an update is silent by default. Nothing breaks; no host call site changes.
+
 ## 0.64.0 - 2026-12-06 PT
 
 **The WhatsApp client is `wa_gateway`, named for what it calls** (SMADPickleBot #2978; Gene, 12/6/26: "you overloaded
