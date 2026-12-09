@@ -37,6 +37,10 @@ const ROUTINE = [
 // is undecrypted.js's own line for a message no retry brought.
 const RETRIED = [/^failed to decrypt message$/, /^transactWith failed, rolling back$/];
 const CURABLE = /SessionNotFound|No session|NO_SESSION|Bad MAC|BAD_MAC|PreKey|No matching sessions|Invalid PreKey/i;
+// The line Baileys writes at error when WhatsApp closes the stream (a 503, "service unavailable"). The gateway
+// reconnects 3 s later, so one is a WARNING; the alarm is link.js's own line, for a link down a minute or dropping
+// again and again (SMADPickleBot #3068: 12/8/26 2:58 PM PT's 503 paged Gene for a link down 5 seconds).
+const RECONNECTED = /^stream errored out$/;
 const MAX_CHARS = 4000;
 const BATCH_MS = 5000;
 const MAX_BATCH = 200;
@@ -70,8 +74,8 @@ function entry(line) {
   let body = JSON.stringify(payload);
   if (body.length > MAX_CHARS) body = JSON.stringify({ message: payload.message, cut: body.slice(0, MAX_CHARS) });
   const routine = rec.level === 40 && ROUTINE.some((rx) => rx.test(payload.message));
-  const retried = rec.level === 50 && RETRIED.some((rx) => rx.test(payload.message))
-    && CURABLE.test(JSON.stringify(rec.err == null ? '' : rec.err));
+  const retried = rec.level === 50 && ((RETRIED.some((rx) => rx.test(payload.message))
+    && CURABLE.test(JSON.stringify(rec.err == null ? '' : rec.err))) || RECONNECTED.test(payload.message));
   return { severity: routine ? 'INFO' : retried ? 'WARNING' : SEVERITY[rec.level], payload: JSON.parse(body) };
 }
 

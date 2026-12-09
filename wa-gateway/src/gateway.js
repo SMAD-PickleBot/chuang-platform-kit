@@ -58,6 +58,9 @@ const masked = (s) => String(s || '').replace(/\d(?=\d{4})/g, '*');
 
 const state = { sock: null, connection: 'close', wid: '', sentIds: new Set(), started: Date.now() };
 const unread = require('./undecrypted').tracker(log);
+// Whether a closed link is an alarm (SMADPickleBot #3068): down a minute, or dropping again and again; one close is not.
+const link = require('./link');
+const linkWatch = new link.LinkWatch({ log, report: (name, extra) => sentry.capture(name, extra) });
 setInterval(() => unread.sweep(), 30000).unref();   // a message no retry brought in two minutes is said at error
 const journal = new Journal(path.join(CONF.dir, 'journal.json'));
 
@@ -89,7 +92,10 @@ async function start() {
     if (connection) {
       // A logout is its own state: a plain close is reconnected from below and reads as `starting` (#2919).
       state.connection = code === DisconnectReason.loggedOut ? 'loggedOut' : connection;
-      if (connection === 'open') state.wid = sock.user?.id || '';
+      if (connection === 'open') {
+        state.wid = sock.user?.id || '';
+        linkWatch.opened();
+      }
       post(shapes.stateWebhook(state.connection, { instance: CONF.instance, wid: state.wid }));
       log.info({ connection, as: masked(state.wid) }, 'connection');
     }
@@ -100,6 +106,7 @@ async function start() {
         return;
       }
       log.warn({ code }, 'connection closed; reconnecting in 3 s');
+      linkWatch.closed(code);
       setTimeout(() => start().catch((e) => log.error({ err: e.message }, 'reconnect failed')), 3000);
     }
   });

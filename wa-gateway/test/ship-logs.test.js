@@ -33,6 +33,14 @@ test('one failed try at decrypting, which Baileys retries, is a WARNING; any oth
   assert.equal(S.entry('{"level":50,"msg":"an incoming message was never decrypted: no retry brought it","why":"No session record"}').severity, 'ERROR');
 });
 
+test("WhatsApp closing the stream (12/8/26 2:58 PM PT's 503) is a WARNING; link.js's own alarms stay ERRORs", () => {
+  const closed = '{"level":50,"module":"baileys","fullErrorNode":{"tag":"stream:error","attrs":{"code":"503"}},"msg":"stream errored out"}';
+  assert.equal(S.entry(closed).severity, 'WARNING');
+  assert.equal(S.entry('{"level":50,"msg":"the WhatsApp link has been down a minute","down_s":60}').severity, 'ERROR');
+  assert.equal(S.entry('{"level":50,"msg":"the WhatsApp link keeps dropping","closes":5}').severity, 'ERROR');
+  assert.equal(S.entry('{"level":50,"msg":"stream errored out, and more"}').severity, 'ERROR');
+});
+
 test('anything that is not the gateway\'s structured log never leaves the box', () => {
   for (const line of ['Closing session: SessionEntry {', '  remoteIdentityKey: <Buffer 05 e6 8f>', '}', '',
                       '{not json', '[1,2]', '"text"', '{"msg":"no level"}', '{"level":99,"msg":"unknown level"}']) {
