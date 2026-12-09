@@ -39,8 +39,10 @@ const RETRIED = [/^failed to decrypt message$/, /^transactWith failed, rolling b
 const CURABLE = /SessionNotFound|No session|NO_SESSION|Bad MAC|BAD_MAC|PreKey|No matching sessions|Invalid PreKey/i;
 // The line Baileys writes at error when WhatsApp closes the stream (a 503, "service unavailable"). The gateway
 // reconnects 3 s later, so one is a WARNING; the alarm is link.js's own line, for a link down a minute or dropping
-// again and again (SMADPickleBot #3068: 12/8/26 2:58 PM PT's 503 paged Gene for a link down 5 seconds).
-const RECONNECTED = /^stream errored out$/;
+// again and again (SMADPickleBot #3068: 12/8/26 2:58 PM PT's 503 paged Gene for a link down 5 seconds). The same
+// for a keep-alive ping that failed: Baileys closes the link (428) and the gateway reconnects (SMADPickleBot #3088:
+// 12/9/26 2:02 AM PT, open again 5 seconds later).
+const RECONNECTED = /^(stream errored out|error in sending keep alive)$/;
 const MAX_CHARS = 4000;
 const BATCH_MS = 5000;
 const MAX_BATCH = 200;

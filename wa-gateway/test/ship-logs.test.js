@@ -41,6 +41,11 @@ test("WhatsApp closing the stream (12/8/26 2:58 PM PT's 503) is a WARNING; link.
   assert.equal(S.entry('{"level":50,"msg":"stream errored out, and more"}').severity, 'ERROR');
 });
 
+test("a keep-alive that failed before a reconnect (12/9/26 2:02 AM PT's 428) is a WARNING too", () => {
+  assert.equal(S.entry('{"level":50,"module":"baileys","msg":"error in sending keep alive"}').severity, 'WARNING');
+  assert.equal(S.entry('{"level":50,"msg":"error in sending keep alive, and more"}').severity, 'ERROR');
+});
+
 test('anything that is not the gateway\'s structured log never leaves the box', () => {
   for (const line of ['Closing session: SessionEntry {', '  remoteIdentityKey: <Buffer 05 e6 8f>', '}', '',
                       '{not json', '[1,2]', '"text"', '{"msg":"no level"}', '{"level":99,"msg":"unknown level"}']) {
