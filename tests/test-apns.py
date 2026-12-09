@@ -82,6 +82,16 @@ check('live_activity_update: event update at now with the content state; a stale
                 'alert': {'title': 'T', 'body': 'B'}}}))
 
 
+check('live_activity_start: event start at now with its type, attributes, content state and alert; a stale date only when given',
+      (A.live_activity_start(now=100, attributes_type='LiveActivityAttributes', attributes={'url': 'x://g'},
+                             content_state={'a': 1}, alert={'title': 'T', 'body': 'B'}),
+       A.live_activity_start(now=100.9, attributes_type='T', content_state={'a': 1}, alert={'title': 'T'},
+                             stale_date=400.2)['aps']['stale-date']),
+      ({'aps': {'timestamp': 100, 'event': 'start', 'attributes-type': 'LiveActivityAttributes',
+                'attributes': {'url': 'x://g'}, 'content-state': {'a': 1}, 'alert': {'title': 'T', 'body': 'B'}}},
+       400))
+
+
 def _raises(call):
     try:
         call()
@@ -93,6 +103,12 @@ def _raises(call):
 check('live_activity_update: no content state is refused, since APNs refuses the push',
       (_raises(lambda: A.live_activity_update(now=100)), _raises(lambda: A.live_activity_update(now=100, content_state='x'))),
       ('a Live Activity update carries its content state',) * 2)
+check('live_activity_start: no type, no content state or no alert is refused, since APNs refuses the start',
+      (_raises(lambda: A.live_activity_start(now=1, content_state={}, alert={'title': 'T'})),
+       _raises(lambda: A.live_activity_start(now=1, attributes_type='T', alert={'title': 'T'})),
+       _raises(lambda: A.live_activity_start(now=1, attributes_type='T', content_state={}))),
+      ('a Live Activity start names its attributes type', 'a Live Activity start carries its content state',
+       'a Live Activity start carries the alert iOS requires'))
 
 seen = [A.send(DEVICE, {}, 'B', 't', 'liveactivity', post=Post(status, text))
         for status, text in ((410, '{"reason":"Unregistered","timestamp":1}'), (400, '{"reason":"BadDeviceToken"}'),

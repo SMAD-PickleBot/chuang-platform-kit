@@ -67,6 +67,27 @@ def live_activity_update(now=None, content_state: dict = None, stale_date=None, 
     return {'aps': aps}
 
 
+def live_activity_start(now=None, attributes_type: str = '', attributes: dict = None, content_state: dict = None,
+                        alert: dict = None, stale_date=None) -> dict:
+    """The payload that starts a Live Activity on a phone whose app is closed (iOS 17.2 push-to-start), sent to the
+    app's push-to-start token: `event` start at `now` (epoch seconds), the activity's `attributes_type` (its Swift
+    ActivityAttributes type's name) and static `attributes`, its first `content_state`, and the `alert` ({title, body})
+    iOS requires for a start; `stale_date` (epoch seconds) when given. ValueError without a type, a content state or an
+    alert (0.66.0)."""
+    if not attributes_type:
+        raise ValueError('a Live Activity start names its attributes type')
+    if not isinstance(content_state, dict):
+        raise ValueError('a Live Activity start carries its content state')
+    if not alert:
+        raise ValueError('a Live Activity start carries the alert iOS requires')
+    aps = {'timestamp': int(now if now is not None else time.time()), 'event': 'start',
+           'attributes-type': attributes_type, 'attributes': dict(attributes or {}),
+           'content-state': content_state, 'alert': dict(alert)}
+    if stale_date is not None:
+        aps['stale-date'] = int(stale_date)
+    return {'aps': aps}
+
+
 def headers(bearer: str, topic: str, push_type: str, priority: int = 10, expiration: int = 0) -> dict:
     """The request's headers: the bearer, the topic (a Live Activity's is `<bundle id>.push-type.liveactivity`), the
     push type, the priority (10 at once, 5 when the device chooses) and the expiration (0: one try, never stored)."""

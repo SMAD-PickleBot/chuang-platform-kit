@@ -2,6 +2,13 @@
 
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change.
 
+## 0.66.0 - 2026-12-08 PT
+
+**`apns.live_activity_start`: the payload that starts a Live Activity on a closed app** (for SMADPickleBot #3079,
+iOS 17.2 push-to-start). Sent to the app's push-to-start token: `event: start` with the attributes type and
+attributes, the first content state and the alert iOS requires, each refused when missing; a stale date when given.
+Nothing breaks; no host call site changes.
+
 ## 0.65.0 - 2026-12-08 PT
 
 **`apns.live_activity_update`: the payload that redraws a Live Activity while its app is closed** (kit-tickets#214,
