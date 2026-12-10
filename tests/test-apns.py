@@ -126,6 +126,11 @@ check('the sandbox host and a priority of 5 on request',
       (True, '5'))
 
 
+later = Post()
+A.send(DEVICE, {}, 'B', 't', 'liveactivity', expiration=1_700_000_900, post=later)
+check('an expiration on request, so a phone that is off gets the push when it is back', later.calls[0][1]['apns-expiration'], '1700000900')
+
+
 def broken(url, head, body, timeout):
     raise ConnectionError(f'could not reach {url} with {head["authorization"]}')
 
@@ -137,6 +142,56 @@ except A.Refused as e:
     said = str(e)
 check('a transport failure is Refused naming the error alone, never the token, address or bearer',
       (said, DEVICE in said, 'SECRETBEARER' in said), ('APNs not reached: ConnectionError', False, False))
+
+# Broadcast channels (iOS 18; SMADPickleBot #3145): a card started by push can be redrawn and ended with no token of its own
+asked = []
+
+
+def apple(status, text='', head=None):
+    def call(method, url, headers, body, timeout):
+        asked.append((method, url, headers, body))
+        return status, text, head or {}
+    return call
+
+
+made = A.create_channel('B', 'com.example.app', call=apple(201, '', {'apns-channel-id': 'Q2hhbg=='}))
+sent = A.broadcast('B', 'com.example.app', made['channel'], A.live_activity_end(now=100), expiration=400.9, call=apple(200))
+gone = A.delete_channel('B', 'com.example.app', made['channel'], call=apple(204))
+check('the positive case: a channel is made, an end is broadcast to it with no device token, and it is deleted',
+      (made, sent, gone, asked),
+      ({'status': 201, 'reason': '', 'channel': 'Q2hhbg=='}, {'status': 200, 'reason': '', 'gone': False}, {'status': 204, 'reason': ''},
+       [('POST', 'https://api-manage-broadcast.push.apple.com:2196/1/apps/com.example.app/channels', {'authorization': 'bearer B'},
+         b'{"message-storage-policy":1,"push-type":"LiveActivity"}'),
+        ('POST', 'https://api.push.apple.com/4/broadcasts/apps/com.example.app',
+         {'authorization': 'bearer B', 'apns-channel-id': 'Q2hhbg==', 'apns-push-type': 'liveactivity', 'apns-priority': '10',
+          'apns-expiration': '400'}, b'{"aps":{"timestamp":100,"event":"end","dismissal-date":100}}'),
+        ('DELETE', 'https://api-manage-broadcast.push.apple.com:2196/1/apps/com.example.app/channels',
+         {'authorization': 'bearer B', 'apns-channel-id': 'Q2hhbg=='}, None)]))
+check('a start names its channel, and carries no such key without one',
+      [A.live_activity_start(now=1, attributes_type='T', content_state={}, alert={'title': 'T'}, **k)['aps'].get('input-push-channel')
+       for k in ({'channel': 'Q2hhbg=='}, {})], ['Q2hhbg==', None])
+check('the list of channels; none on a refusal, with Apple\'s reason',
+      (A.channels('B', 'a', call=apple(200, '{"channels":["x"]}')), A.channels('B', 'a', call=apple(400, '{"reason":"BroadcastFeatureNotEnabled"}'))),
+      ({'status': 200, 'reason': '', 'channels': ['x']}, {'status': 400, 'reason': 'BroadcastFeatureNotEnabled', 'channels': []}))
+check('a refused channel has no id; a broadcast to a channel Apple does not know is gone; the sandbox and an unstored channel on request',
+      (A.create_channel('B', 'a', call=apple(400, '{"reason":"CannotCreateChannelConfig"}', {'apns-channel-id': 'no'})),
+       A.broadcast('B', 'a', 'x', {}, call=apple(400, '{"reason":"ChannelNotRegistered"}'))['gone'],
+       A.create_channel('B', 'a', stored=False, host='sandbox', call=apple(201, '', {'Apns-Channel-Id': 'y'}))['channel'],
+       asked[-1][1:2] + asked[-1][3:]),
+      ({'status': 400, 'reason': 'CannotCreateChannelConfig', 'channel': ''}, True, 'y',
+       ('https://api-manage-broadcast.sandbox.push.apple.com:2195/1/apps/a/channels', b'{"message-storage-policy":0,"push-type":"LiveActivity"}')))
+
+
+def cut(*a):
+    raise TimeoutError('SECRETBEARER')
+
+
+try:
+    A.broadcast('SECRETBEARER', 'a', 'x', {}, call=cut)
+    said = 'sent'
+except A.Refused as e:
+    said = str(e)
+check('a channel request that could not be made is Refused, naming the error alone', said, 'APNs not reached: TimeoutError')
 
 print(f"\n{len(fails)} failure(s)")
 sys.exit(1 if fails else 0)

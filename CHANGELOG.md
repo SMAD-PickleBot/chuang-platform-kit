@@ -2,6 +2,13 @@
 
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change.
 
+## 0.67.0 - 2026-12-10 PT
+
+**`apns` speaks broadcast channels: a Live Activity started by push can be changed and ended while its app is never
+opened** (for SMADPickleBot #3145; iOS 18). `create_channel`, `delete_channel`, `channels` and `broadcast`, a `channel`
+on `live_activity_start`, and an `expiration` on `send`, so a phone that is off still gets its start. The app's
+identifier needs Broadcast Capability on at developer.apple.com. Nothing breaks; no host call site changes.
+
 ## 0.66.0 - 2026-12-08 PT
 
 **`apns.live_activity_start`: the payload that starts a Live Activity on a closed app** (for SMADPickleBot #3079,
