@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 import sys
+import tempfile
 
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'plugins', 'gene-hooks', 'hooks')
 spec = importlib.util.spec_from_file_location('reminder_gate', os.path.join(HERE, 'reminder-gate.py'))
@@ -47,6 +48,47 @@ check('a second stop in the turn, an unreadable transcript, or no transcript let
       ({}, {}, {}))
 check('only the final reply counts: a pointer in an earlier message of the turn does not hold it',
       G.decide({'transcript_path': 'x'}, read=lambda p: transcript(bare, 'All done; nothing waits on you.')), {})
+
+
+def turn(text, *calls, ask=None, before=()):
+    """A turn: the calls of an earlier one, a prompt, this turn's calls (a command or (tool, input)), then the reply."""
+    def use(c):
+        name, inp = c if isinstance(c, tuple) else ('Bash', {'command': c})
+        return json.dumps({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'name': name, 'input': inp}]}})
+    calls = list(calls) + ([('mcp__ccd_turn__wrap_up', {'recap': 'r', 'ask': ask})] if ask else [])
+    lines = [use(c) for c in before] + [json.dumps({'type': 'user', 'message': {'content': 'go'}})] + [use(c) for c in calls]
+    lines.append(json.dumps({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': text}]}}))
+    return G.decide({'transcript_path': 'x'}, read=lambda p: lines)
+
+
+ASK = '12/10/26 9:00 AM PT · ticket: #2670: built.\n\nShould #2670 show the photo first?\n\n— 12/10/26 9:00 AM PT · ticket: #2670'
+PLAIN = '12/10/26 9:00 AM PT · ticket: #2670: built. Which color do you want?'
+held = turn(ASK, 'git status').get('reason', '')
+check('the positive case, 11/29/26: a question about #2670 in a turn that never read its comments is held, naming the read',
+      ('#2670' in held, 'gh issue view 2670 --comments' in held, 'do NOT send it again' in held), (True, True, True))
+check('each way of reading the thread lets it through: --comments, --json comments, the API, a loop over several',
+      [turn(ASK, c) for c in ('gh issue view 2670 --comments', 'gh issue view 2670 --json body,comments',
+                              'gh api repos/o/r/issues/2670/comments', 'for n in 2669 2670; do gh issue view $n --comments; done')],
+      [{}] * 4)
+check('another ticket read, a longer number, a comment written, or a read in an earlier turn is no read of it',
+      [bool(turn(ASK, c)) for c in ('gh issue view 2671 --comments', 'gh issue view 26701 --comments', 'gh issue comment 2670 --body-file x')]
+      + [bool(turn(ASK, before=['gh issue view 2670 --comments']))], [True] * 4)
+check("a question that names no ticket is about the reply's stamp's", (bool(turn(PLAIN)), turn(PLAIN, 'gh issue view 2670 --comments')), (True, {}))
+check("the wrap-up box's question and AskUserQuestion's count as the reply's",
+      [bool(turn('12/10/26 9:00 AM PT · ticket: #7: built.', ask='Build it?')),
+       bool(turn('12/10/26 9:00 AM PT · ticket: #7: built.', ('AskUserQuestion', {'questions': [{'question': 'Which for #8?'}]})))], [True, True])
+check('no question, no ticket, a quoted question, a question in code or a link with a query is let through',
+      [turn(t) for t in ('#2670 is built.', '12/10/26 9:00 AM PT · ticket: none: ready?', '#2670: Gene asked "what is this?" and it is answered.',
+                         '> why #2670?', 'Run `x --why?` on #2670.', 'See https://x.y/z?a=1 for #2670.')], [{}] * 6)
+
+with tempfile.TemporaryDirectory() as d:
+    big = os.path.join(d, 't.jsonl')
+    with open(big, 'w', encoding='utf-8') as f:
+        f.write('x' * 5000 + '\n' + '\n'.join(transcript('working...', bare)))
+    was, G.TURN_BYTES = G.TURN_BYTES, 2000
+    check("a transcript longer than TURN_BYTES is read from its end alone, and its last reply is still checked",
+          (len(G._tail(big)[0]) < 5000, G.decide({'transcript_path': big}).get('decision')), (True, 'block'))
+    G.TURN_BYTES = was
 
 print(f'{len(FAILS)} failure(s)' + (':\n' + '\n'.join(f'  - {f}' for f in FAILS) if FAILS else ''))
 sys.exit(1 if FAILS else 0)
