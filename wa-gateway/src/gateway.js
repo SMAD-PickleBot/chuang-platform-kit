@@ -22,11 +22,12 @@ const path = require('path');
 const http = require('http');
 const pino = require('pino');
 const {
-  default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers,
+  default: makeWASocket, DisconnectReason, fetchLatestBaileysVersion, Browsers,
   downloadMediaMessage,
 } = require('baileys');
 const shapes = require('./shapes');
 const { Journal } = require('./journal');
+const { session } = require('./session');
 
 const CONF = {
   instance: process.env.WA_GATEWAY_INSTANCE || '',
@@ -66,9 +67,12 @@ const journal = new Journal(path.join(CONF.dir, 'journal.json'));
 
 // --- the socket -------------------------------------------------------------------------------------------------
 
+let store = null;   // the device's keys (session.js), opened once and kept through every reconnect
+
 async function start() {
-  fs.mkdirSync(path.join(CONF.dir, 'session'), { recursive: true });
-  const { state: auth, saveCreds } = await useMultiFileAuthState(path.join(CONF.dir, 'session'));
+  fs.mkdirSync(CONF.dir, { recursive: true });
+  store = store || await session(CONF.dir, log);
+  const { state: auth, saveCreds } = store;
   const { version } = await fetchLatestBaileysVersion();
   let asked = false;
   const sock = makeWASocket({
@@ -95,13 +99,14 @@ async function start() {
       if (connection === 'open') {
         state.wid = sock.user?.id || '';
         linkWatch.opened();
+        store.settled();
       }
       post(shapes.stateWebhook(state.connection, { instance: CONF.instance, wid: state.wid }));
       log.info({ connection, as: masked(state.wid) }, 'connection');
     }
     if (connection === 'close') {
       if (code === DisconnectReason.loggedOut) {
-        log.error('logged out by the phone: link again (delete the session folder, then start with WA_GATEWAY_PAIR)');
+        log.error('logged out by the phone: link again (stop, move session.db and its -wal and -shm aside, then start with WA_GATEWAY_PAIR)');
         sentry.capture('logged out by the phone: the gateway must be linked again');
         return;
       }

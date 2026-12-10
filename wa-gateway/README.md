@@ -55,6 +55,12 @@ phone number instead**, and type the code from `link-code.txt` within about two 
 as Chrome on macOS: WhatsApp refused link codes for a device name it did not know. Keep the process running after the
 link: a connection closed seconds after linking never saves its keys, and the next start asks to link again.
 
+The device's keys are one SQLite file, `session.db` in `WA_GATEWAY_DIR`, over Node's built-in SQLite (Node 24 or newer).
+A gateway that kept them as a `session` folder moves them in at its first start, every record compared, and sets the
+folder aside as `session.before-sqlite` once the link opens: delete it, its keys are out of date. To link again from
+nothing, stop the gateway, move `session.db`, `session.db-wal` and `session.db-shm` aside, and start it with
+`WA_GATEWAY_PAIR`.
+
 ## Running two senders at once
 
 While the hosted GREEN-API instance is still linked to the same number, leave the gateway's webhook off: both would
