@@ -73,6 +73,34 @@
     "branch": "dock",
     "tests": "tests.yml"
   },
+  "tenant": {
+    "key": "kit",
+    "issues": "SMAD-PickleBot/chuang-platform-kit-tickets",
+    "release_train": false,
+    "pins": {
+      "repo": "SMAD-PickleBot/chuang-platform-kit",
+      "dists": {
+        "v": "chuang-platform-kit",
+        "sdlc-v": "chuang-sdlc",
+        "alerts-v": "chuang-alerts",
+        "app-v": "chuang-app-pipeline"
+      },
+      "consumers": [
+        {
+          "tenant": "smad",
+          "repo": "SMAD-PickleBot/SMADPickleBot",
+          "area": "Pipeline",
+          "manifests": ["requirements.in", "pipeline/shared/app/requirements.txt"]
+        },
+        {
+          "tenant": "chuangfinance",
+          "repo": "SMAD-PickleBot/ChuangFinance",
+          "area": "Infra",
+          "manifests": ["pyproject.toml"]
+        }
+      ]
+    }
+  },
   "autopilot": {
     "tenant": "kit",
     "project": "smad-pickleball",
