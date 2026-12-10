@@ -31,6 +31,23 @@ test("the positive case: a link down a minute is one alarm (ERROR and Sentry), a
   assert.deepEqual(w.lines.at(-1), ['warn', 'the WhatsApp link is open again']);
 });
 
+test('12/10/26 7:39 AM PT: a 503, then 403 on every try, is one alarm that names the phone, and each try waits longer', () => {
+  const w = world();
+  const waits = [w.watch.closed(503)];
+  for (let i = 0; i < 6; i += 1) {
+    w.run(w.t + waits.at(-1));
+    waits.push(w.watch.closed(L.FORBIDDEN));
+  }
+  assert.deepEqual(waits.map((ms) => ms / 1000), [3, 300, 600, 1200, 2400, 3600, 3600]);
+  assert.deepEqual(errors(w), [L.REFUSED_WORDS]);   // neither "down a minute" nor "keeps dropping" beside it
+  assert.deepEqual(w.reports, ['WhatsApp refuses the account']);
+  w.watch.opened();
+  assert.deepEqual(w.lines.at(-1), ['warn', 'the WhatsApp link is open again']);
+  assert.equal(w.watch.closed(503), L.RETRY_MS);          // open again: a routine drop is back to 3 s
+  assert.equal(w.watch.closed(L.FORBIDDEN), L.REFUSED_MS);   // and a later refusal starts over, told afresh
+  assert.equal(errors(w).length, 2);
+});
+
 test("12/8/26 2:58 PM PT's 503: a close that reopens 5 s later says no ERROR and reports nothing", () => {
   const w = world();
   w.watch.closed(503);

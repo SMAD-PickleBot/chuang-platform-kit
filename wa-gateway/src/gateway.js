@@ -105,9 +105,9 @@ async function start() {
         sentry.capture('logged out by the phone: the gateway must be linked again');
         return;
       }
-      log.warn({ code }, 'connection closed; reconnecting in 3 s');
-      linkWatch.closed(code);
-      setTimeout(() => start().catch((e) => log.error({ err: e.message }, 'reconnect failed')), 3000);
+      const wait = linkWatch.closed(code);   // 3 s; minutes when WhatsApp refuses the account (#3112)
+      log.warn({ code, wait_s: Math.round(wait / 1000) }, `connection closed; reconnecting in ${Math.round(wait / 1000)} s`);
+      setTimeout(() => start().catch((e) => log.error({ err: e.message }, 'reconnect failed')), wait);
     }
   });
   sock.ev.on('contacts.upsert', (cs) => journal.contacts(cs));
