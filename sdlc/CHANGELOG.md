@@ -3,6 +3,12 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.80.1 - 2026-12-10 PT
+
+Additive; no host call site has to change. **A ticket typed as blocked by its own number is asked about, never handed
+over** (chuang-platform-kit-tickets#219): `scrum.plan` links nothing, sets no Light or label and changes no owner for
+it, and asks its owner which ticket it meant.
+
 ## 0.80.0 - 2026-12-10 PT
 
 Additive; no host call site has to change. **A ship's push no longer waits on its pull request**

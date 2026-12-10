@@ -227,6 +227,11 @@ check('paused: back to the next column with its why', (p['actions'], p['state'])
 p = plan(card(), {'kind': 'blocked by', 'ref': 9, 'who': 'Lee'})
 check('blocked by the lead: the label, Needs you on the blocker, the link', p['actions'],
       [('label', 'blocked'), ('needs_on', 9), ('link', 9)])
+own = [plan(card(), {'kind': 'blocked by', 'ref': 600, 'who': who}) for who in ('Lee', 'Ann', '')]
+check('0.80.1: blocked by its own number is a slip: no link, no label, no owner change, its owner asked which ticket',
+      ([p['actions'] for p in own], ['its own number' in p['question'] for p in own]), ([[], [], []], [True] * 3))
+p = plan(card(), {'kind': 'blocked by', 'ref': 600, 'ref_repo': 'o/other', 'who': ''})
+check('  the same number in another repository is no slip', 'its own number' in (p['question'] or ''), False)
 p = plan(card(light='ask'), {'kind': 'needs lee', 'ask': 'pick A or B'})
 check('Needs you with its ask: the lead assigned once', (p['state'], p['actions']), ('ask, Lee: pick A or B', [('assign', 600)]))
 p = plan(card(light='ask', prio='P2'))

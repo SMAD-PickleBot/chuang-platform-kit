@@ -556,6 +556,14 @@ def plan(card: dict, facts: dict, state: dict, now: datetime, cfg: dict) -> dict
 
     linked = [b for b, _s in blockers]
     ref = line.get('ref') if line.get('kind') == 'blocked by' else None
+    if ref == n and not line.get('ref_repo'):
+        # 0.80.1 (chuang-platform-kit-tickets#219): a ticket cannot block itself, so its number is a slip. Nothing is
+        # linked or relit and no owner changes: SMADPickleBot #3139's slip handed it to the person named, and the push
+        # gate then refused a ship over a ticket that was no longer its author's.
+        out['state'] = f'says it is blocked by itself (#{n})'
+        out['question'] = (f"#{n} says it is blocked by #{n}, its own number, so nothing was linked and its owner is unchanged: "
+                           f"which ticket blocks it? `Scrum: blocked by #N | <who can unblock it>`.")
+        return out
     if ref and not (ref in linked and not open_blockers):   # a named blocker closed with no other open: the rule below
         who = line.get('who') or ''
         if relight:
