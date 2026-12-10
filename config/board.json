@@ -75,6 +75,7 @@
   },
   "tenant": {
     "key": "kit",
+    "names": ["chuang kit"],
     "issues": "SMAD-PickleBot/chuang-platform-kit-tickets",
     "release_train": false,
     "pins": {
