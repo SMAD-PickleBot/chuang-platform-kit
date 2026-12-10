@@ -86,6 +86,16 @@ CREATE_REF = ('mutation($repo: ID!, $name: String!, $oid: GitObjectID!) { create
 CREATE_PR = ('mutation($repo: ID!, $base: String!, $head: String!, $title: String!, $body: String!) { '
              'createPullRequest(input: {repositoryId: $repo, baseRefName: $base, headRefName: $head, title: $title, '
              'body: $body, draft: false}) { pullRequest { id number } } }')
+# open_for(quick=True) (kit-tickets #196): the repository's read with every open pull request beside it, so the stale
+# check asks nothing of its own, and the branch and its pull request made by one document (GitHub runs a mutation's
+# fields in order)
+QUICK_QUERY = (REPO_QUERY.replace('$head: String!)', '$head: String!, $base: String!)')[:-len(' } }')]
+               + ' open: pullRequests(states: [OPEN], baseRefName: $base, first: 50, orderBy: {field: CREATED_AT, '
+                 'direction: DESC}) { nodes { number headRefName headRefOid } } } }')
+CREATE_BOTH = ('mutation($repo: ID!, $name: String!, $oid: GitObjectID!, $base: String!, $head: String!, $title: String!, '
+               '$body: String!) { createRef(input: {repositoryId: $repo, name: $name, oid: $oid}) { ref { id } } '
+               'createPullRequest(input: {repositoryId: $repo, baseRefName: $base, headRefName: $head, title: $title, '
+               'body: $body, draft: false}) { pullRequest { id number } } }')
 CLOSE_PR = 'mutation($id: ID!) { closePullRequest(input: {pullRequestId: $id}) { pullRequest { state } } }'
 DELETE_REF = 'mutation($id: ID!) { deleteRef(input: {refId: $id}) { clientMutationId } }'
 UPDATE_PR = ('mutation($id: ID!, $body: String!) { updatePullRequest(input: {pullRequestId: $id, body: $body}) { '
@@ -129,11 +139,14 @@ def _gql(run, query: str, variables: dict):
     return _call(run, 'graphql', query, variables)
 
 
-def _repository(head: str, run, cfg) -> dict:
-    """The repository's id, `head` resolved, the ship branch and the pull requests from it, newest first; {} unanswered."""
+def _repository(head: str, run, cfg, opened: bool = False) -> dict:
+    """The repository's id, `head` resolved, the ship branch and the pull requests from it, newest first; {} unanswered.
+    With `opened`, every open pull request into the base too, as `open` (QUICK_QUERY)."""
     owner, name = _repo(cfg)
     branch = branch_of(head)
-    data = _gql(run, REPO_QUERY, {'owner': owner, 'name': name, 'sha': head, 'ref': f'refs/heads/{branch}', 'head': branch})
+    data = _gql(run, QUICK_QUERY if opened else REPO_QUERY,
+                {'owner': owner, 'name': name, 'sha': head, 'ref': f'refs/heads/{branch}', 'head': branch,
+                 **({'base': _SET['base']} if opened else {})})
     return ((data or {}).get('repository') or {}) if isinstance(data, dict) else {}
 
 
@@ -184,7 +197,7 @@ def find(release: str, run=None, cfg: dict = None):
     return next((p['number'] for p in nodes if _usable(p)), None)
 
 
-def open_for(base: str, head: str, title: str, body: str, run=None, cfg: dict = None, push=None) -> tuple:
+def open_for(base: str, head: str, title: str, body: str, run=None, cfg: dict = None, push=None, quick: bool = False) -> tuple:
     """The ship's pull request before its push: (its number or None, the line `ship pr #P: ...`). An open one from
     `<prefix><head8>` is reused (a ship run again on the same head); else the branch is made at `head` (createRef; a
     head GitHub does not hold, or a refused createRef, goes through `push(branch, head)`, the caller's git push, when
@@ -192,8 +205,15 @@ def open_for(base: str, head: str, title: str, body: str, run=None, cfg: dict = 
     it). The title and body go through no_closing_keyword here. `base` is the ship's base commit, kept for the
     caller's line. A branch this call made is deleted again when the pull request is refused (_drop_branch), so a
     refused open leaves nothing behind; a branch that was there already is left. Never raises: a refusal is a WARNING
-    line and (None, line), and the ship goes on without one."""
+    line and (None, line), and the ship goes on without one.
+
+    `quick` (kit-tickets #196) is for a push that waits on this: two requests to GitHub in place of six. The read carries
+    every open pull request, so the stale ones are closed here (`(stale: ...)` on the line; call no close_stale before
+    it); the branch and the pull request are one document, and one GitHub refuses is tried again in its parts, which say
+    why; and the label is note_change_order's, after the push."""
     run, cfg = T._run(run), T._cfg(cfg)
+    if quick:
+        return _open_quick(base, head, title, body, run, cfg, push)
     branch, into = branch_of(head), _SET['base']
     repo = _repository(head, run, cfg)
     if not repo.get('id'):
@@ -224,12 +244,43 @@ def open_for(base: str, head: str, title: str, body: str, run=None, cfg: dict = 
         why = _why(run)
         left = '' if made_ref is None else _drop_branch(made_ref, head, run, cfg)
         return None, f'WARNING: ship pr not opened (createPullRequest refused: {why}){left}'
+    return number, f'ship pr #{number}: opened from {branch} into {into}' + (
+        '' if _label(number, run) else f" (WARNING: not labelled {_SET['label']})")
+
+
+def _label(number: int, run) -> bool:
+    """The ship's label on its pull request, made when the repository lacks it."""
     label = _SET['label']
-    labelled = _call(run, 'add_labels', number, [label])
-    if not labelled:
-        _call(run, 'create_label', label, _SET['label_color'], _SET['label_description'])
-        labelled = _call(run, 'add_labels', number, [label])
-    return number, f'ship pr #{number}: opened from {branch} into {into}' + ('' if labelled else f' (WARNING: not labelled {label})')
+    if _call(run, 'add_labels', number, [label]):
+        return True
+    _call(run, 'create_label', label, _SET['label_color'], _SET['label_description'])
+    return bool(_call(run, 'add_labels', number, [label]))
+
+
+def _open_quick(base: str, head: str, title: str, body: str, run, cfg, push) -> tuple:
+    """open_for(quick=True)."""
+    branch, into = branch_of(head), _SET['base']
+    repo = _repository(head, run, cfg, opened=True)
+    reuse = any(p.get('state') == 'OPEN' for p in (repo.get('pullRequests') or {}).get('nodes') or [])
+    number = None
+    if repo.get('id') and (repo.get('object') or {}).get('oid') and not (repo.get('ref') or {}).get('id') and not reuse:
+        got = _gql(run, CREATE_BOTH, {'repo': repo['id'], 'name': f'refs/heads/{branch}', 'oid': repo['object']['oid'],
+                                      'base': into, 'head': branch, 'title': no_closing_keyword(title),
+                                      'body': no_closing_keyword(body)})
+        number = (((got or {}).get('createPullRequest') or {}).get('pullRequest') or {}).get('number') if isinstance(got, dict) else None
+    if number:
+        line = f'ship pr #{number}: opened from {branch} into {into}'
+    else:
+        # A refused document may have made the branch and not the pull request: that branch is this call's, so it goes,
+        # and the parts run as they always have.
+        left = _repository(head, run, cfg).get('ref') or {} if repo.get('id') and not (repo.get('ref') or {}).get('id') else {}
+        if left.get('id'):
+            _drop_branch(left['id'], head, run, cfg)
+        number, line = open_for(base, head, title, body, run=run, cfg=cfg, push=push)
+    if not repo.get('id'):   # the list was never read, and the line says why
+        return number, line
+    swept = _close_listed((repo.get('open') or {}).get('nodes') or [], head, run, cfg)
+    return number, line + (f' (stale: {swept})' if swept else '')
 
 
 def close_unshipped(pr: int, why: str, run=None, cfg: dict = None) -> str:
@@ -274,11 +325,18 @@ def close_stale(current_head: str = '', run=None, cfg: dict = None) -> str:
     whose comparison GitHub does not answer is left, named. The line."""
     run, cfg = T._run(run), T._cfg(cfg)
     owner, name = _repo(cfg)
-    prefix, into = _SET['prefix'], _SET['base']
+    into = _SET['base']
     data = _gql(run, OPEN_QUERY, {'owner': owner, 'name': name, 'base': into})
     if not isinstance(data, dict):
         return f'WARNING: stale ship prs not swept (the open pull requests were not read: {_why(run)})'
     nodes = ((data.get('repository') or {}).get('pullRequests') or {}).get('nodes') or []
+    return _close_listed(nodes, current_head, run, cfg) or 'ship pr: no stale pull request open'
+
+
+def _close_listed(nodes: list, current_head: str, run, cfg) -> str:
+    """close_stale over the open pull requests already read; '' when none is stale."""
+    owner, name = _repo(cfg)
+    prefix, into = _SET['prefix'], _SET['base']
     mine = branch_of(current_head) if current_head else None
     closed, unread = [], []
     for p in nodes:
@@ -294,8 +352,6 @@ def close_stale(current_head: str = '', run=None, cfg: dict = None) -> str:
             unread.append(f'#{p["number"]}')
         elif status not in IN_BASE:
             closed.append(close_unshipped(p['number'], f'its ship ended without pushing {head_name} into {into}', run, cfg))
-    if not closed and not unread:
-        return 'ship pr: no stale pull request open'
     return '; '.join(closed + ([f'WARNING: stale check not answered for {", ".join(unread)}, left open'] if unread else []))
 
 
@@ -382,7 +438,7 @@ def wrecked(pr: int, note: str, run=None, cfg: dict = None) -> str:
 
 def note_change_order(pr: int, co: int, run=None, cfg: dict = None) -> bool:
     """The ship's change order named at the top of its pull request's body (edited once, after the push files the
-    change order); True when it is there."""
+    change order), and the ship's label put on it, which a quick open left; True when the change order is there."""
     run, cfg = T._run(run), T._cfg(cfg)
     pull = _pull(pr, run, cfg)
     if not pull.get('id'):
@@ -391,5 +447,6 @@ def note_change_order(pr: int, co: int, run=None, cfg: dict = None) -> bool:
     body = pull.get('body') or ''
     if body.startswith(head):
         return True
+    _label(pr, run)
     got = _gql(run, UPDATE_PR, {'id': pull['id'], 'body': f'{head}\n\n{body}'})
     return isinstance(got, dict) and bool(got.get('updatePullRequest'))

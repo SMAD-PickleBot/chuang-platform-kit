@@ -3,6 +3,15 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.80.0 - 2026-12-10 PT
+
+Additive; no host call site has to change. **A ship's push no longer waits on its pull request**
+(chuang-platform-kit-tickets#196): `ship_pr.open_for(..., quick=True)` sends GitHub two requests where a ship sent six
+one after another, about 3 s of which the push waited 1 to 3. Its read carries every open pull request, so it closes
+the stale ones itself and its caller drops the `close_stale` before it; the branch and the pull request are one
+document, and one that is refused is tried again in its parts, which say why; the label moves to `note_change_order`,
+after the push. `testing.ShipFake` answers both documents.
+
 ## 0.79.0 - 2026-12-08 PT
 
 Additive; no host call site has to change. **A tenant board's ticket tool is one module, `chuang_sdlc.tenant_tool`**

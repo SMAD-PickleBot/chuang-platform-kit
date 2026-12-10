@@ -249,6 +249,37 @@ check('  an unread list is a WARNING and closes nothing; an unanswered compariso
       ('WARNING: stale ship prs not swept (the open pull requests were not read: GitHub /graphql: HTTP 200 (open refused))',
        'WARNING: stale check not answered for #911, #910, left open', 'OPEN'))
 
+print('a quick open')
+q = stale_fake()
+q.prs.pop(912)
+q.ship_refs.pop('ship/c1113ee7')
+n, line = P.open_for('b' * 40, head, 'Fix #12', 'notes', run=q, cfg=CFG, quick=True)
+check('the positive case: one read, one document for the branch and the pull request, the stale one closed from that '
+      'read, and no label yet',
+      (line, [c[0] for c in q.ship_calls][:4], [c[0] for c in q.ship_calls].count('read'), q.ship_refs.get('ship/c1113ee7') == head,
+       q.prs[n]['title'], q.prs[910]['state'], [c for c in q.ship_calls if c[0] == 'open_prs'], [c for c in q.calls if c[0] == 'add_labels']),
+      (f'ship pr #{n}: opened from ship/c1113ee7 into main (stale: ship pr #910: closed unmerged)',
+       ['read', 'create_both', 'create_ref', 'create_pr'], 1, True, f'Fix #{P.BREAK}12', 'CLOSED', [], []))
+named = P.note_change_order(n, 55, run=q, cfg=CFG)
+check('  the change order puts the label on, once',
+      (named, P.note_change_order(n, 55, run=q, cfg=CFG), [c[1:] for c in q.calls if c[0] == 'add_labels']), (True, True, [(n, ['ship'])]))
+clean = ShipFake().ship_setup()
+first = P.open_for('b' * 40, head, 't', 'b', run=clean, cfg=CFG, quick=True)
+check('  with none stale it is two requests in all; a ship run again on the same head reuses its pull request',
+      (first[1], [c[0] for c in clean.ship_calls if c[0] in ('read', 'create_both', 'open_prs', 'compare')],
+       P.open_for('b' * 40, head, 't', 'b', run=clean, cfg=CFG, quick=True)),
+      (f'ship pr #{first[0]}: opened from ship/c1113ee7 into main', ['read', 'create_both'],
+       (first[0], f'ship pr #{first[0]}: reused, open from ship/c1113ee7 into main')))
+no = ShipFake().ship_setup(refuse={'pr'})
+off = ShipFake().ship_setup(on_github=set())
+check('  a refused document leaves no branch and says why; a head GitHub lacks goes through the push; an unread '
+      'repository is the one WARNING',
+      (P.open_for('b' * 40, head, 't', 'b', run=no, cfg=CFG, quick=True), no.ship_refs,
+       P.open_for('b' * 40, head, 't', 'b', run=off, cfg=CFG, quick=True, push=lambda br, sha: True)[0],
+       P.open_for('b' * 40, head, 't', 'b', run=NoGraphql(), cfg=CFG, quick=True)[1].startswith('WARNING: ship pr not opened (the repository')),
+      ((None, 'WARNING: ship pr not opened (createPullRequest refused: GitHub /graphql: HTTP 200 (pr refused)); '
+              'ship/c1113ee7 deleted again'), {}, 900, True))
+
 print('no closing keyword')
 B = P.BREAK
 check('the positive case: every closing reference broken, the text otherwise the same',

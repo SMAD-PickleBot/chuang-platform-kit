@@ -61,15 +61,22 @@ class ShipPRs:
     def graphql(self, query, variables=None):
         """ship_pr's documents answered from memory; any other goes to the fake behind this one."""
         v = variables or {}
-        if query == P.REPO_QUERY:
+        if query in (P.REPO_QUERY, P.QUICK_QUERY):
             self._log(('read', v['head']))
             known = self.on_github is None or v['sha'] in self.on_github
             name = v['ref'].removeprefix('refs/heads/')
             ref = {'id': 'REF-' + name, 'target': {'oid': self.ship_refs[name]}} if name in self.ship_refs else None
             nodes = [{'id': f'PR-{p["number"]}', 'number': p['number'], 'state': p['state'], 'merged': p['merged']}
                      for p in sorted(self.prs.values(), key=lambda p: -p['number']) if p['head'] == v['head']]
+            listed = {'open': {'nodes': self._open_nodes()}} if query == P.QUICK_QUERY else {}
             return {'repository': {'id': 'REPO-ID', 'object': {'oid': v['sha']} if known else None, 'ref': ref,
-                                   'pullRequests': {'nodes': nodes}}}
+                                   'pullRequests': {'nodes': nodes}, **listed}}
+        if query == P.CREATE_BOTH:
+            # one document: a refusal of either part is the client's None, and the first part stays done
+            self.ship_calls.append(('create_both', v['name']))
+            made = self.graphql(P.CREATE_REF, v)
+            got = made and self.graphql(P.CREATE_PR, v)
+            return {**made, **got} if got else None
         if query == P.PR_QUERY:
             p = self.prs.get(v['number'])
             if not p:
@@ -90,9 +97,7 @@ class ShipPRs:
             self._log(('open_prs', v['base']))
             if self._refused('open'):
                 return None
-            nodes = [{'number': p['number'], 'headRefName': p['head'], 'headRefOid': self.ship_refs.get(p['head'])}
-                     for p in sorted(self.prs.values(), key=lambda p: -p['number']) if p['state'] == 'OPEN']
-            return {'repository': {'pullRequests': {'nodes': nodes}}}
+            return {'repository': {'pullRequests': {'nodes': self._open_nodes()}}}
         if query == P.COMPARE_QUERY:
             self._log(('compare', v['base'], v['head']))
             if self._refused('compare'):
@@ -130,6 +135,11 @@ class ShipPRs:
                 return None
             return {f'l{k}': {'issue': {'number': int(node.rsplit('-', 1)[1])}} for k, node in enumerate(issues)}
         return super().graphql(query, variables)
+
+    def _open_nodes(self) -> list:
+        """Every open pull request as OPEN_QUERY lists it, newest first."""
+        return [{'number': p['number'], 'headRefName': p['head'], 'headRefOid': self.ship_refs.get(p['head'])}
+                for p in sorted(self.prs.values(), key=lambda p: -p['number']) if p['state'] == 'OPEN']
 
     def links(self) -> list:
         """Every link document sent: the issue node ids it carried."""
