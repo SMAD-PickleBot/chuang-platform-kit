@@ -232,11 +232,18 @@ check('  no file, a file that holds no object, one with an empty command and one
       [G.project_command(project(next_cmd=None)), G.project_command(project(next_cmd='{nope')),
        G.project_command(project(next_cmd=())), G.project_command(project(next_cmd=('ok', '')))], [None] * 4)
 folder, logp, _ = box()
-real_run = G.check(SID, now=T0, folder=folder, log=logp, cwd=root)
-check('  run for real: its last line of JSON read, the session id handed to it',
-      ((real_run or {}).get('decision'), '#2066 No idling' in (real_run or {}).get('reason', '')), ('block', True))
-echo = project(script='import sys, json; print("noise"); print(json.dumps({"ticket": sys.argv[sys.argv.index("--session-id") + 1][:4]}))')
-check('  the command is given --session-id', G.ask_project(echo, [sys.executable, 'next.py'], '2066abcd'), {'ticket': '2066'})
+# A real child's start, given the hook's 2.5 s, failed about one run in two under the kit's -n auto (every core busy;
+# SMADPickleBot #3201, 12/12/26): the two cases that need the child to answer give it room; the case that must time out
+# keeps the hook's own limit.
+_next_s, G.NEXT_S = G.NEXT_S, 15
+try:
+    real_run = G.check(SID, now=T0, folder=folder, log=logp, cwd=root)
+    check('  run for real: its last line of JSON read, the session id handed to it',
+          ((real_run or {}).get('decision'), '#2066 No idling' in (real_run or {}).get('reason', '')), ('block', True))
+    echo = project(script='import sys, json; print("noise"); print(json.dumps({"ticket": sys.argv[sys.argv.index("--session-id") + 1][:4]}))')
+    check('  the command is given --session-id', G.ask_project(echo, [sys.executable, 'next.py'], '2066abcd'), {'ticket': '2066'})
+finally:
+    G.NEXT_S = _next_s
 check('  a command that fails, prints no JSON, prints a list or runs past its time answers nothing: the turn ends',
       [G.ask_project(project(script=s), [sys.executable, 'next.py'], SID) for s in
        ('raise SystemExit(3)', 'print("not json")', 'print("[1]")', 'import time; time.sleep(8)')], [{}] * 4)
