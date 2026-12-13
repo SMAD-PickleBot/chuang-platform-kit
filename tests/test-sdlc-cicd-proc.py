@@ -277,6 +277,206 @@ def test_lend_dir_never_touches_a_real_folder():
     shutil.rmtree(d, ignore_errors=True)
 
 
+class _Resp:
+    def __init__(self, body, status=200):
+        self.body, self.status = body, status
+
+    def read(self):
+        return self.body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_http_get_reads_json_and_never_raises():
+    """http_get: a GitHub URL through the kit's client; any other through the opener; refusals and failures answered"""
+    import urllib.error
+    keep = lib._github
+    seen = []
+    try:
+        lib._github = types.SimpleNamespace(request=lambda tok, m, url, **kw: (seen.append((tok, m)), (200, {'a': 1}))[1])
+        eq('the positive case: a GitHub URL goes through the kit client with the token', (
+            lib.http_get(lib.GITHUB_API + '/x', token='t'), seen), ((200, {'a': 1}), [('t', 'GET')]))
+        lib._github = types.SimpleNamespace(request=lambda *a, **kw: (200, 'text'))
+        eq('  a body that is not JSON reads as None', lib.http_get(lib.GITHUB_API + '/x'), (200, None))
+
+        def refuse(*a, **kw):
+            e = RuntimeError('quota')
+            e.status = 429
+            raise e
+        lib._github = types.SimpleNamespace(request=refuse)
+        eq('  the client refusing is its status', lib.http_get(lib.GITHUB_API + '/x'), (429, None))
+
+        def other(*a, **kw):
+            raise ValueError('x')
+        lib._github = types.SimpleNamespace(request=other)
+        eq('  any other failure is 0', lib.http_get(lib.GITHUB_API + '/x'), (0, None))
+        lib._github = None
+        headers = []
+
+        def opener(req, timeout):
+            headers.append(req.get_header('Authorization'))
+            return _Resp(b'{"b": 2}', 201)
+        eq('  without the kit: the opener, the bearer token sent', (lib.http_get(lib.GITHUB_API + '/y', 'tk', opener), headers),
+           ((201, {'b': 2}), ['Bearer tk']))
+        eq('  an empty body is null', lib.http_get('https://bucket.test/x', opener=lambda r, timeout: _Resp(b'')), (200, None))
+        eq('  a body that is not JSON is None',
+           lib.http_get('https://bucket.test/x', opener=lambda r, timeout: _Resp(b'<html>')), (200, None))
+
+        def http_err(req, timeout):
+            raise urllib.error.HTTPError('https://bucket.test/x', 404, 'nf', {}, None)
+        eq('  an HTTP refusal is its code', lib.http_get('https://bucket.test/x', opener=http_err), (404, None))
+
+        def net_err(req, timeout):
+            raise OSError('down')
+        eq('  a network failure is 0', lib.http_get('https://bucket.test/x', opener=net_err), (0, None))
+    finally:
+        lib._github = keep
+
+
+class _Proc:
+    def __init__(self, answers):
+        self.answers, self.pid, self.returncode, self.killed = list(answers), 4242, 0, False
+
+    def communicate(self, timeout=None):
+        a = self.answers.pop(0)
+        if isinstance(a, BaseException):
+            raise a
+        return a
+
+    def kill(self):
+        self.killed = True
+
+
+def test_run_capped_kills_the_tree_on_the_cap():
+    """run_capped: the output on time; on the cap the tree killed, the pipes read again, TimeoutExpired raised"""
+    p = _Proc([('out', 'err')])
+    got = lib.run_capped(['x'], 5, popen=lambda args, **kw: p)
+    eq('the positive case: the output and code', (got.stdout, got.stderr, got.returncode), ('out', 'err', 0))
+    for second in (('', ''), subprocess.TimeoutExpired('x', 10)):
+        killed = []
+        p = _Proc([subprocess.TimeoutExpired('x', 5), second])
+        try:
+            lib.run_capped(['x'], 5, popen=lambda args, **kw: p, kill=killed.append)
+            eq('  the cap raises', 'returned', 'raised')
+        except subprocess.TimeoutExpired:
+            eq(f'  the cap kills the tree and raises (second read {type(second).__name__})', killed, [p])
+
+
+def test_kill_tree_falls_back_to_kill():
+    """kill_tree: a failed tree kill falls back to the child's own kill"""
+    keep_run, keep_killpg = subprocess.run, getattr(os, 'killpg', None)
+    p = _Proc([])
+
+    def boom(*a, **kw):
+        raise OSError('no taskkill')
+    try:
+        subprocess.run = boom
+        os.killpg = boom
+        lib.kill_tree(p)
+    finally:
+        subprocess.run = keep_run
+        if keep_killpg is None:
+            del os.killpg
+        else:
+            os.killpg = keep_killpg
+    eq('the positive case: the child killed when the tree kill fails', p.killed, True)
+
+
+def test_is_link_without_isjunction_reads_the_reparse_attribute():
+    """is_link: a symbolic link; a Python without isjunction reads the reparse-point attribute; a missing path is none"""
+    import tempfile
+    d = tempfile.mkdtemp()
+    keep_islink, keep_junction = os.path.islink, getattr(os.path, 'isjunction', None)
+    try:
+        os.path.islink = lambda p: True
+        eq('the positive case: a symbolic link is a link', lib.is_link(d), True)
+        os.path.islink = keep_islink
+        if keep_junction is not None:
+            del os.path.isjunction
+        eq('  no isjunction: a real folder is no link', lib.is_link(d), False)
+        eq('  no isjunction: a missing path is no link', lib.is_link(os.path.join(d, 'gone')), False)
+    finally:
+        os.path.islink = keep_islink
+        if keep_junction is not None:
+            os.path.isjunction = keep_junction
+
+
+def test_lend_dir_names_a_refused_link_and_unlink_lent_a_stuck_one():
+    """lend_dir names a source whose link the system refused; unlink_lent names why a link stayed"""
+    import shutil
+    import tempfile
+    d = tempfile.mkdtemp()
+    work = _checkout(d, 'work', packages=False)
+    main = _checkout(d, 'main')
+
+    def refuse(*a, **kw):
+        raise OSError('refused')
+    if os.name == 'nt':
+        import _winapi
+        keep = _winapi.CreateJunction
+        _winapi.CreateJunction = refuse
+    else:
+        keep = os.symlink
+        os.symlink = refuse
+    try:
+        said = lib.lend_dir(work, (main,))
+    finally:
+        if os.name == 'nt':
+            _winapi.CreateJunction = keep
+        else:
+            os.symlink = keep
+    eq('the positive case: the refusal named', said, f'no app/node_modules lent ({main}: refused)')
+    keep_link, keep_unlink, keep_rmdir = lib.is_link, os.unlink, os.rmdir
+    try:
+        lib.is_link = lambda p: True
+        os.unlink = refuse
+        os.rmdir = refuse
+        eq('  both drops refused: why it stayed', lib.unlink_lent(work), 'OSError: refused')
+        os.unlink = lambda p: None
+        os.rmdir = lambda p: None
+        os.makedirs(os.path.join(work, 'app', 'node_modules'))
+        eq('  drops that leave it: still there', lib.unlink_lent(work), 'still there')
+    finally:
+        lib.is_link, os.unlink, os.rmdir = keep_link, keep_unlink, keep_rmdir
+    shutil.rmtree(d, ignore_errors=True)
+
+
+def test_json_out_reads_bad_json_as_none():
+    """json_out: printed text that is not JSON is None"""
+    keep = lib.run
+    try:
+        lib.run = lambda args, **kw: subprocess.CompletedProcess(args, 0, 'not json', '')
+        eq('the positive case: not JSON is None', lib.json_out(['tool']), None)
+        lib.run = lambda args, **kw: subprocess.CompletedProcess(args, 0, '[1]', '')
+        eq('  JSON parsed', lib.json_out(['tool']), [1])
+    finally:
+        lib.run = keep
+
+
+def test_gh_reraises_a_runtime_error_that_is_not_the_kits():
+    """gh: a RuntimeError that is not the kit's GitHubError is raised, never read as a refusal"""
+    keep = lib._github
+
+    class Refused(RuntimeError):
+        pass
+
+    def cli(args, run=None):
+        raise RuntimeError('a bug')
+    try:
+        lib._github = types.SimpleNamespace(cli=cli, GitHubError=Refused)
+        try:
+            lib.gh(['api', 'x'])
+            eq('the positive case: raised', 'returned', 'raised')
+        except RuntimeError as e:
+            eq('the positive case: raised', str(e), 'a bug')
+    finally:
+        lib._github = keep
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_') and callable(fn):
