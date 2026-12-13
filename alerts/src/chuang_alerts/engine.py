@@ -1204,8 +1204,10 @@ def sweep(ctx: Context) -> list:
     for key, inc in ctx.store.all(incidents):
         if not inc.get('open') or inc.get('kind') not in ('service', 'schedule'):
             continue
-        last = parse_ts(inc.get('last_at'))
         try:
+            # Inside the guard: one incident whose stamp cannot be read is logged and skipped, never the end of the sweep
+            # for every other one (SMADPickleBot #3201's tests found it).
+            last = parse_ts(inc.get('last_at'))
             if inc['kind'] == 'schedule':
                 # A pass first: a held one whose retry passed tells nobody, a told one gets its Fixed.
                 ok = passed_since(ctx, inc)
