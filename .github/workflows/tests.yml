@@ -43,8 +43,16 @@ jobs:
       - name: Lint
         run: python -m pyflakes src sdlc/src alerts/src tests
 
+      # Under coverage on one leg of the matrix (SMADPickleBot #3201): one data file per suite (tests/conftest.py
+      # suite_command), combined and reported by distribution by scripts/coverage_report.py.
       - name: Run the suites
+        env:
+          KIT_COVERAGE: ${{ matrix.python-version == '3.13' && '1' || '' }}
         run: python -m pytest -n auto
+
+      - name: Coverage
+        if: matrix.python-version == '3.13'
+        run: python scripts/coverage_report.py
 
   # The WhatsApp gateway (wa-gateway/, Node): its shapes and its HTTP side against a fake socket.
   wa-gateway:

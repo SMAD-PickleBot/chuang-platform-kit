@@ -21,6 +21,23 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUMMARY = re.compile(r'^(\d+) failure\(s\)', re.M)
 
 
+# The three distributions' sources, the denominator of the kit's coverage (SMADPickleBot #3201).
+SOURCES = ('src/chuang_platform_kit', 'sdlc/src/chuang_sdlc', 'alerts/src/chuang_alerts')
+
+
+def suite_command(path, env) -> list:
+    """The command that runs one suite: `python -B <suite>`, or under KIT_COVERAGE=1 the same under `coverage run
+    --parallel-mode` over SOURCES, one data file per suite process (SMADPickleBot #3201, 12/12/26: the kit had no
+    coverage figure, and coverage over pytest itself measured 1%, since every suite is a process of its own).
+    `python scripts/coverage_report.py` combines and reports them (not scripts/coverage.py: that name would shadow the
+    coverage package for the script itself). Traced with sys.monitoring (COVERAGE_CORE=sysmon), the cheaper core."""
+    if env.get('KIT_COVERAGE') == '1':
+        return [sys.executable, '-B', '-m', 'coverage', 'run', '--parallel-mode',
+                '--data-file=' + os.path.join(ROOT, '.coverage'),
+                '--source=' + ','.join(os.path.join(ROOT, s) for s in SOURCES), path]
+    return [sys.executable, '-B', path]
+
+
 class SuiteFile(pytest.File):
     def collect(self):
         yield SuiteItem.from_parent(self, name=self.path.name)
@@ -31,7 +48,9 @@ class SuiteItem(pytest.Item):
         env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1',
                    PYTHONPATH=os.pathsep.join(p for p in (os.path.join(ROOT, 'src'), os.path.join(ROOT, 'sdlc', 'src'),
                                                           os.path.join(ROOT, 'alerts', 'src'), os.environ.get('PYTHONPATH', '')) if p))
-        r = bounded.run([sys.executable, '-B', str(self.path)], cwd=ROOT, capture_output=True, text=True,
+        if os.environ.get('KIT_COVERAGE') == '1':
+            env.setdefault('COVERAGE_CORE', 'sysmon')   # #3201: Linux, one API suite: 31.8 s with CTracer, 14.1 s with it
+        r = bounded.run(suite_command(str(self.path), os.environ), cwd=ROOT, capture_output=True, text=True,
                            encoding='utf-8', errors='replace', env=env, timeout=60)
         out = (r.stdout or '') + (r.stderr or '')
         m = SUMMARY.search(out)
