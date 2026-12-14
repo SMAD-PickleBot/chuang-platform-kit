@@ -23,8 +23,6 @@ import os
 import re
 import logging
 from datetime import datetime
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
 
 logger = logging.getLogger(__name__)
 
@@ -197,6 +195,14 @@ def whatsapp_to_html(text: str) -> str:
     return text
 
 
+def html_text(body_html: str) -> str:
+    """The plain-text part of an HTML email: tags dropped, the breaks of `<br>`, `</p>`, `</div>` and `</li>` kept
+    as line ends, entities read."""
+    import html as _html
+    text = re.sub(r'(?i)<br\s*/?>|</p>|</div>|</li>', '\n', body_html or '')
+    return _html.unescape(re.sub(r'<[^>]+>', '', text)).strip()
+
+
 def send_message(service, to: str, subject: str, text: str, *, html: str = None, sender: str = None) -> str:
     """Send one message through a Gmail `service` the HOST built, and return Gmail's message id.
 
@@ -288,13 +294,19 @@ body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; padding: 
 </body>
 </html>"""
 
-        msg = MIMEMultipart('alternative')
+        # 0.68.0 (SMADPickleBot #3203): a plain-text part beside the HTML and CRLF line ends. Until then the message
+        # was a multipart/alternative holding the HTML alone, its lines ending in a bare LF under Gmail's CRLF headers,
+        # and Apple Mail showed its boundary, part headers and base64 as the body (Gmail's own reader parsed it).
+        from email import policy
+        from email.message import EmailMessage
+        msg = EmailMessage()
         msg['From'] = GMAIL_USERNAME
         msg['To'] = email
         msg['Subject'] = subject
-        msg.attach(MIMEText(full_html, 'html'))
+        msg.set_content(html_text(body_html))
+        msg.add_alternative(full_html, subtype='html')
 
-        raw = base64.urlsafe_b64encode(msg.as_bytes()).decode('utf-8')
+        raw = base64.urlsafe_b64encode(msg.as_bytes(policy=policy.SMTP)).decode('utf-8')
         gmail_service.users().messages().send(
             userId='me',
             body={'raw': raw}

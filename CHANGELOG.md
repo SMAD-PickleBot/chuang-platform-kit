@@ -2,6 +2,15 @@
 
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change.
 
+## 0.68.0 - 2026-12-13 PT
+
+**`email_notify.send_notification_email` sends a message every mail reader can parse** (for SMADPickleBot #3203: a
+notice read as raw code in Apple Mail on 12/13/26). The message was a multipart/alternative holding its HTML alone,
+with bare-LF line ends under the CRLF headers Gmail writes; it now carries a plain-text part first (the new
+`html_text(body_html)`) and the HTML second, every line ending CRLF. Whether Apple Mail's reader was stopped by the
+lone part or by the line ends was not established: both are gone. A host that read the sent message's first part
+as the HTML reads its second. No call site changes.
+
 ## 0.67.0 - 2026-12-10 PT
 
 **`apns` speaks broadcast channels: a Live Activity started by push can be changed and ended while its app is never

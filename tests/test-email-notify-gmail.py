@@ -204,12 +204,22 @@ try:
     ok = EN.send_notification_email('ann@example.com', f'Vote Reminder {FAKE_GH}', f'<p>Hi Ann</p><p>{FAKE_GH}</p>')
     sent = gmail.sent[0]
     msg = email.message_from_bytes(base64.urlsafe_b64decode(sent['body']['raw']))
-    html = msg.get_payload()[0].get_payload(decode=True).decode()
+    html = msg.get_payload()[1].get_payload(decode=True).decode()
     check("the positive case: True, one send as 'me'", (ok, len(gmail.sent), sent['userId']), (True, 1, 'me'))
+    wire = base64.urlsafe_b64decode(sent['body']['raw'])
+    plain = msg.get_payload()[0]
+    check("  0.68.0: a plain-text part first, the HTML second, and every line ends CRLF (a lone HTML part with bare "
+          "line ends showed as raw code in Apple Mail)",
+          (msg.get_content_type(), [p.get_content_type() for p in msg.get_payload()],
+           plain.get_payload(decode=True).decode().strip().replace('\r\n', '\n'), b'\n' in wire.replace(b'\r\n', b'')),
+          ('multipart/alternative', ['text/plain', 'text/html'], 'Hi Ann\n***', False))
+    check("  html_text: tags dropped, breaks kept, entities read; nothing from nothing",
+          (EN.html_text('<div>The bank&#x27;s ledger<br>shows $14.27</div><p>Record it &amp; go</p>'), EN.html_text(None)),
+          ("The bank's ledger\nshows $14.27\nRecord it & go", ''))
     check("  From the bot account, To the player", (msg['From'], msg['To']), ('bot@example.com', 'ann@example.com'))
     check("  the subject arrives with the token masked", msg['Subject'], 'Vote Reminder ***')
     check("  the body is HTML inside the footer template, token masked",
-          ('<p>Hi Ann</p>' in html, 'automated notification from SMAD Pickleball' in html, FAKE_GH in html, msg.get_payload()[0].get_content_type()),
+          ('<p>Hi Ann</p>' in html, 'automated notification from SMAD Pickleball' in html, FAKE_GH in html, msg.get_payload()[1].get_content_type()),
           (True, True, False, 'text/html'))
     check("  logged at INFO", cap.levels()[-1], 'INFO')
     check("  no footer line configured: the footer is the one sentence", '<br>' in html.split('class="footer"')[1], False)
@@ -218,7 +228,7 @@ try:
     EN.configure(footer='San Marino Awesome Dinkers')
     try:
         EN.send_notification_email('ann@example.com', 'Vote Reminder', '<p>Hi Ann</p>')
-        html2 = email.message_from_bytes(base64.urlsafe_b64decode(gmail.sent[0]['body']['raw'])).get_payload()[0].get_payload(decode=True).decode()
+        html2 = email.message_from_bytes(base64.urlsafe_b64decode(gmail.sent[0]['body']['raw'])).get_payload()[1].get_payload(decode=True).decode().replace('\r\n', '\n')
     finally:
         EN.configure(footer='')
     check("configure(footer=): the host's line sits under the sentence (0.1.2)",
@@ -246,7 +256,7 @@ try:
     check("the positive case: sent, subject dated MM/DD/YY in PT",
           (ok, msg['Subject']), (True, 'SMAD Pickleball - Vote Reminder - 10/02/26'))
     check("  the WhatsApp bold became <strong>",
-          '<strong>Vote</strong> now' in msg.get_payload()[0].get_payload(decode=True).decode(), True)
+          '<strong>Vote</strong> now' in msg.get_payload()[1].get_payload(decode=True).decode(), True)
     gmail.sent.clear()
     EN.maybe_send_email({'email': 'ann@example.com'}, 'x', subject='Last Call')
     msg = email.message_from_bytes(base64.urlsafe_b64decode(gmail.sent[0]['body']['raw']))

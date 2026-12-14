@@ -198,6 +198,7 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `subject_date()` | Today's date in the kit's zone as MM/DD/YY, for dated email subjects. |
 | `lookup_contact_by_phone(phone)` | Look up a Google Contact display name and email by phone number. |
 | `whatsapp_to_html(text)` | Convert WhatsApp formatted text to HTML. |
+| `html_text(body_html)` | The plain-text part of an HTML email: tags dropped, the breaks of `<br>`, `</p>`, `</div>` and `</li>` kept as line ends, entities read. |
 | `send_message(service, to, subject, text, html=, sender=)` | Send one message through a Gmail `service` the HOST built, and return Gmail's message id. |
 | `send_notification_email(email, subject, body_html, dry_run=)` | Send email notification via Gmail API. |
 | `maybe_send_email(player, message, subject=, dry_run=, append_date=)` | Send email to player if they have an email address on file. |
