@@ -186,13 +186,17 @@ class Mailbox:
         want = (address or '').strip().lower()
         return bool(want) and any(m['from'] == want for m in thread.get('messages') or [])
 
-    def send(self, to, subject: str, text: str = '', html: str = '', cc=None, thread_id: str = '', headers=None) -> str:
+    def send(self, to, subject: str, text: str = '', html: str = '', cc=None, thread_id: str = '', headers=None,
+             bcc=None) -> str:
         """Send a message (plain text, with an HTML alternative when given) and answer its id; `headers` are set as
-        given (a From with a display name, In-Reply-To)."""
+        given (a From with a display name, In-Reply-To). `bcc` (a list or one address) is a blind copy: Gmail
+        delivers to those addresses and shows the header to no other recipient."""
         em = EmailMessage()
         em['To'] = ', '.join(to if isinstance(to, (list, tuple)) else [to])
         if cc:
             em['Cc'] = ', '.join(cc if isinstance(cc, (list, tuple)) else [cc])
+        if bcc:
+            em['Bcc'] = ', '.join(bcc if isinstance(bcc, (list, tuple)) else [bcc])
         em['Subject'] = subject
         for k, v in (headers or {}).items():
             em[k] = v
@@ -224,15 +228,16 @@ class Mailbox:
             got = {}
         return got.get('id', '') if isinstance(got, dict) else ''
 
-    def reply_all(self, msg: dict, text: str = '', html: str = '', to=None, cc=None) -> str:
-        """Reply in `msg`'s thread (a `message()` dict): `to` the addresses given (else the message's sender), `cc` as
-        given; the subject "Re: " once; In-Reply-To and References so every mail client threads it. Its id."""
+    def reply_all(self, msg: dict, text: str = '', html: str = '', to=None, cc=None, bcc=None) -> str:
+        """Reply in `msg`'s thread (a `message()` dict): `to` the addresses given (else the message's sender), `cc` and
+        `bcc` as given; the subject "Re: " once; In-Reply-To and References so every mail client threads it. Its id."""
         subject = msg.get('subject') or ''
         if not subject.lower().startswith('re:'):
             subject = f'Re: {subject}'
         refs = ' '.join(p for p in ((msg.get('references') or '').strip(), msg.get('message_id') or '') if p)
         headers = {'In-Reply-To': msg['message_id'], 'References': refs} if msg.get('message_id') else {}
-        return self.send(list(to) if to else [msg.get('from')], subject, text, html, cc, msg.get('thread_id') or '', headers)
+        return self.send(list(to) if to else [msg.get('from')], subject, text, html, cc, msg.get('thread_id') or '', headers,
+                         bcc)
 
 
 def mailbox(name: str, mailboxes: dict, project: str = '', scopes=None, **kw) -> Mailbox:

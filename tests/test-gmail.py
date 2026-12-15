@@ -115,6 +115,18 @@ check("a reply to a Re: keeps one Re: and goes to its sender with no `to`; send 
       (again['Subject'], again['To'], 'threadId' in plain, mail2['To'], mail2['Cc'], mail2.get_content_type()),
       ('Re: Weekly Activity Report', 'genechuang@gmail.com', False, 'x@y.com', 'z@y.com', 'text/plain'))
 
+box.reply_all(first, text='Summary.', to=['one@x.com'], bcc=['b1@x.com', 'b2@x.com', 'b3@x.com', 'b4@x.com'])
+blind = email.message_from_bytes(base64.urlsafe_b64decode(fake.calls[-1][1]['body']['raw']))
+check("reply_all with bcc (kit #224): exactly the one in To and the four in Bcc, no Cc, the thread's headers unchanged",
+      (blind['To'], blind['Bcc'], blind['Cc'], blind['Subject'], blind['In-Reply-To'], blind['References'],
+       fake.calls[-1][1]['body']['threadId']),
+      ('one@x.com', 'b1@x.com, b2@x.com, b3@x.com, b4@x.com', None, 'Re: Weekly Activity Report', '<m1@city.gov>',
+       '<m0@city.gov> <m1@city.gov>', 't1'))
+box.send('x@y.com', 'Hello', text='hi', bcc='q@y.com')
+one_blind = email.message_from_bytes(base64.urlsafe_b64decode(fake.calls[-1][1]['body']['raw']))
+check("  send: one bcc address as a string; with no bcc there is no Bcc header",
+      (one_blind['Bcc'], one_blind['To'], mail2['Bcc'], mail['Bcc']), ('q@y.com', 'x@y.com', None, None))
+
 opened = G.mailbox('gene', {'gene': 'GMAIL_OAUTH_TOKEN_GENE', 'smad': 'GMAIL_OAUTH_TOKEN_SMAD'}, project='p1')
 bare = G.mailbox('smad', {'smad': 'GMAIL_OAUTH_TOKEN_SMAD'})
 try:

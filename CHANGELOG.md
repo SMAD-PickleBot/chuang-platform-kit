@@ -2,6 +2,13 @@
 
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change.
 
+## 0.69.0 - 2026-12-14 PT
+
+**`gmail.Mailbox.send` and `reply_all` take `bcc`** (chuang-platform-kit-tickets #224, asked by SMPDReport for its
+weekly summary: one reader in To, the rest blind-copied, so a "thanks" reply-all reaches nobody else). `bcc` is a list
+or one address, set as the message's `Bcc` header the way `cc` is; Gmail delivers to those addresses and shows the
+header to no other recipient. It is the last argument of both, so no call site changes.
+
 ## 0.68.0 - 2026-12-13 PT
 
 **`email_notify.send_notification_email` sends a message every mail reader can parse** (for SMADPickleBot #3203: a

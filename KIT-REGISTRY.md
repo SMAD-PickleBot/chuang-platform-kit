@@ -371,8 +371,8 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `Mailbox.attachments(message_id, suffix=)` | One message's attachments as `attachment_parts` lists them (names, types, ids and sizes; no bytes), only names ending in `suffix` when one is given: read the bytes of the ones wanted with `attachment`. |
 | `Mailbox.attachment(message_id, attachment_id)` | One attachment's bytes (users.messages.attachments.get, decoded from Gmail's URL-safe base64). |
 | `Mailbox.has_message_from(thread, address)` | Whether any message in the thread was sent from `address` (the "never send twice" check). |
-| `Mailbox.send(to, subject, text=, html=, cc=, thread_id=, headers=)` | Send a message (plain text, with an HTML alternative when given) and answer its id; `headers` are set as given (a From with a display name, In-Reply-To). |
-| `Mailbox.reply_all(msg, text=, html=, to=, cc=)` | Reply in `msg`'s thread (a `message()` dict): `to` the addresses given (else the message's sender), `cc` as given; the subject "Re: " once; In-Reply-To and References so every mail client threads it. Its id. |
+| `Mailbox.send(to, subject, text=, html=, cc=, thread_id=, headers=, bcc=)` | Send a message (plain text, with an HTML alternative when given) and answer its id; `headers` are set as given (a From with a display name, In-Reply-To). `bcc` (a list or one address) is a blind copy: Gmail delivers to those addresses and shows the header to… |
+| `Mailbox.reply_all(msg, text=, html=, to=, cc=, bcc=)` | Reply in `msg`'s thread (a `message()` dict): `to` the addresses given (else the message's sender), `cc` and `bcc` as given; the subject "Re: " once; In-Reply-To and References so every mail client threads it. Its id. |
 | `mailbox(name, mailboxes, project=, scopes=, **kw)` | The mailbox `name` by the host's map {name: the secret / environment variable holding its token}: the environment's variable first, else Secret Manager's secret in `project`. `kw` reaches Mailbox (`rest`, `opener`). |
 
 ## `gmail_codes`: A one-time code from Gmail, for a sign-in a job drives.
