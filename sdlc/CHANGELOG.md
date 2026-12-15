@@ -3,6 +3,15 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.80.2 - 2026-12-14 PT
+
+Additive; no host call site has to change. **A failed image build says the failing step's own error**
+(SMADPickleBot #3229). `cicd.build_once.cmd_build` printed docker's last 600 characters, which on a failed `RUN` with
+a long command is docker's closing "failed to solve: process <the whole command>" line and none of the step's
+output. The new `step_error(stderr)` gives the step's last six lines first, then that closing line cut to 300
+characters, on one line. A host that matched the old line's text reads the same `ERROR: <image> did not build (Ns): `
+start.
+
 ## 0.80.1 - 2026-12-10 PT
 
 Additive; no host call site has to change. **A ticket typed as blocked by its own number is asked about, never handed

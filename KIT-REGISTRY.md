@@ -1668,6 +1668,7 @@ project's alerting: a distribution of its own in `alerts/` (its own tags, `alert
 | `size_line(image, ref)` | 'size: daily 399 MB compressed (last 396 MB)': this image's compressed size in the registry and the version before it, for the deploy log (Gene, 10/11/26: the size of every build, this one and the last, in every release report; Mr Sandman: a cloud session rea… |
 | `cmd_resolve(a)` | (no docstring) |
 | `image_size(image, ref)` | The registry's compressed size of `ref` (IMAGE@sha256:...) in bytes, or None when it cannot be read. |
+| `step_error(stderr)` | Why a `docker buildx build` failed, on one line: the failing step's own last output lines first, then docker's closing error. BuildKit ends a failed build with the step's output between two rules (` > [4/8] RUN ...:` then the lines, each led by its seconds),… |
 | `cmd_build(a)` | Build and push an image from this machine (Gene, 10/11/26: the desktop builds, CI deploys what it pushed): stage exactly as CI does, find the content key in the registry and stop when it is there, else `docker build` from the pinned Dockerfile, tag IMAGE:bo-<… |
 | `cmd_zip(a)` | (no docstring) |
 | `main(argv=)` | (no docstring) |

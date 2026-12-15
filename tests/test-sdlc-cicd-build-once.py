@@ -312,6 +312,41 @@ def test_build_from_the_desktop_pushes_once_by_content():
             bo._docker = real
 
 
+def test_a_failed_build_says_the_failing_steps_own_error():
+    """step_error: the failing step's own last lines first, then docker's closing error, on one line"""
+    command = 'pip install --no-cache-dir ' + 'x' * 900
+    stderr = '\n'.join([
+        '#9 [4/8] RUN ' + command,
+        '#9 3.215 Cloning https://example.org/kit to /tmp/pip-req',
+        '#9 4.108 fatal: unable to access the repository: Could not resolve host',
+        f'#9 ERROR: process "/bin/sh -c {command}" did not complete successfully: exit code: 1',
+        '------',
+        ' > [4/8] RUN ' + command + ':',
+        '3.215 Cloning https://example.org/kit to /tmp/pip-req',
+        '4.108 fatal: unable to access the repository: Could not resolve host',
+        '4.300 error: subprocess-exited-with-error',
+        '------',
+        'Dockerfile:27',
+        '--------------------',
+        '  27 | >>> RUN ' + command,
+        '--------------------',
+        f'ERROR: failed to build: failed to solve: process "/bin/sh -c {command}" did not complete successfully: exit code: 1',
+    ])
+    got = bo.step_error(stderr)
+    eq("the failing step's own last lines first, then docker's closing error, on one line",
+       (got.startswith('Cloning https://example.org/kit to /tmp/pip-req | fatal: unable to access the repository: Could not resolve host'
+                       ' | error: subprocess-exited-with-error | ERROR: failed to build: failed to solve: process'),
+        '\n' in got, 'Dockerfile:27' in got, len(got) <= bo.STEP_CHARS), (True, False, False, True))
+    eq("  the old cut held none of it: the last 600 characters are the command alone",
+       'Could not resolve host' in stderr.strip()[-600:], False)
+    many = '\n'.join(['------', ' > [2/3] RUN make:'] + [f'{i}.000 line {i}' for i in range(20)] + ['------', 'ERROR: failed to build: boom'])
+    eq('  only the last STEP_LINES of a long step', bo.step_error(many),
+       'line 14 | line 15 | line 16 | line 17 | line 18 | line 19 | ERROR: failed to build: boom')
+    eq('  no step block (a refused login): the last 600 characters, flattened',
+       bo.step_error('error during connect:\n  denied: token expired\n'), 'error during connect: | denied: token expired')
+    eq('  nothing said', (bo.step_error(''), bo.step_error(None)), ('', ''))
+
+
 def test_zip_uploads_once_by_content():
     """zip: the source keyed and uploaded once; the helper files, bytecode and install records left out"""
     import io

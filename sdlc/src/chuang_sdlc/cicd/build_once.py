@@ -471,6 +471,34 @@ def image_size(image, ref):
     return None
 
 
+STEP_LINES = 6       # the failing step's last lines: a tool's error and the few lines that lead to it
+STEP_CHARS = 1200    # the whole of what step_error answers
+CLOSING_CHARS = 300  # docker's closing line repeats the step's whole command; its start and the exit code's kind are enough
+
+
+def step_error(stderr: str) -> str:
+    """Why a `docker buildx build` failed, on one line: the failing step's own last output lines first, then docker's
+    closing error. BuildKit ends a failed build with the step's output between two rules (` > [4/8] RUN ...:` then
+    the lines, each led by its seconds), the Dockerfile's lines, and `ERROR: failed to build: failed to solve: process
+    "<the whole command>" did not complete successfully`. The closing line alone says which command failed and never
+    why, and with a long command it is all that the last few hundred characters hold (SMADPickleBot #3229: a warm of
+    12/14/26 kept only that, so a build that failed once and passed on the next try left no cause to read). With no
+    such block (a refused login, a missing Dockerfile), the output's last 600 characters, flattened."""
+    lines = (stderr or "").splitlines()
+    start = next((i for i in range(len(lines) - 1, -1, -1) if lines[i].lstrip().startswith("> [")), None)
+    if start is None:
+        return " | ".join(x.strip() for x in (stderr or "").strip()[-600:].splitlines() if x.strip())
+    said = []
+    for line in lines[start + 1:]:
+        if line.strip() and not line.strip().strip("-"):
+            break
+        text = re.sub(r"^\s*\d+\.\d+\s", "", line).strip()
+        if text:
+            said.append(text)
+    closing = next((x.strip() for x in reversed(lines) if x.startswith("ERROR:")), "")
+    return " | ".join([*said[-STEP_LINES:], closing[:CLOSING_CHARS]] if closing else said[-STEP_LINES:])[:STEP_CHARS]
+
+
 def cmd_build(a):
     """Build and push an image from this machine (Gene, 10/11/26: the desktop builds, CI deploys what it
     pushed): stage exactly as CI does, find the content key in the registry and stop when it is there,
@@ -518,7 +546,7 @@ def cmd_build(a):
                     stdout=sys.stderr if a.verbose else subprocess.DEVNULL, stderr=subprocess.STDOUT if a.verbose else subprocess.PIPE)
         built = time.monotonic() - t0
         if r.returncode != 0:
-            print(f"ERROR: {a.image.rsplit('/', 1)[-1]} did not build ({built:.0f}s): {(r.stderr or '').strip()[-600:]}")
+            print(f"ERROR: {a.image.rsplit('/', 1)[-1]} did not build ({built:.0f}s): {step_error(r.stderr)}")
             return 1
         t1 = time.monotonic()
         for t in tags:
