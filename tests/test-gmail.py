@@ -127,6 +127,24 @@ one_blind = email.message_from_bytes(base64.urlsafe_b64decode(fake.calls[-1][1][
 check("  send: one bcc address as a string; with no bcc there is no Bcc header",
       (one_blind['Bcc'], one_blind['To'], mail2['Bcc'], mail['Bcc']), ('q@y.com', 'x@y.com', None, None))
 
+ICS = 'BEGIN:VCALENDAR\nVERSION:2.0\nMETHOD:REQUEST\nBEGIN:VEVENT\nUID:game-7@x\nSEQUENCE:0\nSUMMARY:Game\nEND:VEVENT\nEND:VCALENDAR'
+box.send('x@y.com', 'Game', text='plain', html='<b>Game</b>', calendar=ICS)
+invite = email.message_from_bytes(base64.urlsafe_b64decode(fake.calls[-1][1]['body']['raw']))
+leaves = [(p.get_content_type(), p.get_param('method'), p.get_filename()) for p in invite.walk() if not p.is_multipart()]
+cal = next(p for p in invite.walk() if p.get_content_type() == 'text/calendar').get_payload(decode=True).decode()
+box.send('x@y.com', 'Off', text='plain', calendar=ICS.replace('METHOD:REQUEST', 'METHOD:CANCEL'))
+cancel = email.message_from_bytes(base64.urlsafe_b64decode(fake.calls[-1][1]['body']['raw']))
+check("the positive case (SMAD #3275): a calendar rides as the last alternative with its METHOD, and again as invite.ics, its lines CRLF",
+      (invite.get_content_type(), leaves, cal.startswith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'), '\n' in cal.replace('\r\n', '')),
+      ('multipart/mixed', [('text/plain', None, None), ('text/html', None, None), ('text/calendar', 'REQUEST', None),
+                           ('application/ics', 'REQUEST', 'invite.ics')], True, False))
+check("  a cancellation with no HTML: text and calendar alternatives, METHOD CANCEL; a calendar with no METHOD is PUBLISH",
+      ([(p.get_content_type(), p.get_param('method')) for p in cancel.walk() if not p.is_multipart()],
+       G.calendar_method('BEGIN:VCALENDAR\nEND:VCALENDAR'), G.calendar_method('method:cancel'), G.calendar_method('')),
+      ([('text/plain', None), ('text/calendar', 'CANCEL'), ('application/ics', 'CANCEL')], 'PUBLISH', 'CANCEL', 'PUBLISH'))
+check("  no calendar given: the message is as it was", (mail2.get_content_type(), [p.get_content_type() for p in mail.walk() if not p.is_multipart()]),
+      ('text/plain', ['text/plain', 'text/html']))
+
 opened = G.mailbox('gene', {'gene': 'GMAIL_OAUTH_TOKEN_GENE', 'smad': 'GMAIL_OAUTH_TOKEN_SMAD'}, project='p1')
 bare = G.mailbox('smad', {'smad': 'GMAIL_OAUTH_TOKEN_SMAD'})
 try:

@@ -68,6 +68,30 @@ def message(msg: dict) -> dict:
             'internal_date': int(msg.get('internalDate') or 0)}
 
 
+def calendar_method(calendar: str) -> str:
+    """The METHOD line's value of an iCalendar text, upper case ('REQUEST', 'CANCEL'); 'PUBLISH' when it has none,
+    iCalendar's own default for a calendar that asks nothing."""
+    for line in (calendar or '').splitlines():
+        if line.upper().startswith('METHOD:'):
+            return line.split(':', 1)[1].strip().upper() or 'PUBLISH'
+    return 'PUBLISH'
+
+
+def calendar_part(em, calendar: str) -> None:
+    """Add an iCalendar text to an EmailMessage `em`: its last alternative, `text/calendar; method=<METHOD>` (the part
+    Gmail, Apple Mail and Outlook read as an invite, an update or a cancellation by its METHOD), and an `invite.ics`
+    attachment beside it. Lines end in CRLF as RFC 5545 asks, whatever the text was written with."""
+    ics = '\r\n'.join((calendar or '').replace('\r\n', '\n').split('\n'))
+    method = calendar_method(ics)
+    if not em.is_multipart():
+        em.make_alternative()
+    # bytes in base64: a text part's lines are rewritten to the message's own ends, which loses RFC 5545's CRLF
+    em.add_alternative(ics.encode('utf-8'), 'text', 'calendar', cte='base64', params={'method': method, 'charset': 'utf-8'})
+    em.make_mixed()
+    em.add_attachment(ics.encode('utf-8'), maintype='application', subtype='ics', filename='invite.ics',
+                      params={'method': method})
+
+
 def attachment_parts(payload: dict, suffix: str = '') -> list:
     """A full message's attachments, in the message's own order, from its MIME tree (`payload`, users.messages.get
     format=full): [{'filename', 'mime_type', 'attachment_id', 'size'}], only the parts Gmail holds as an attachment
@@ -187,10 +211,13 @@ class Mailbox:
         return bool(want) and any(m['from'] == want for m in thread.get('messages') or [])
 
     def send(self, to, subject: str, text: str = '', html: str = '', cc=None, thread_id: str = '', headers=None,
-             bcc=None) -> str:
+             bcc=None, calendar=None) -> str:
         """Send a message (plain text, with an HTML alternative when given) and answer its id; `headers` are set as
         given (a From with a display name, In-Reply-To). `bcc` (a list or one address) is a blind copy: Gmail
-        delivers to those addresses and shows the header to no other recipient."""
+        delivers to those addresses and shows the header to no other recipient. `calendar` is an iCalendar text (a
+        VCALENDAR whose METHOD is REQUEST or CANCEL; calendar_part): it rides as the message's last alternative,
+        `text/calendar; method=<its METHOD>`, which a mail app shows as an event to add, move or remove, and again as
+        an `invite.ics` attachment for an app that reads only attachments."""
         em = EmailMessage()
         em['To'] = ', '.join(to if isinstance(to, (list, tuple)) else [to])
         if cc:
@@ -203,6 +230,8 @@ class Mailbox:
         em.set_content(text or '')
         if html:
             em.add_alternative(html, subtype='html')
+        if calendar:
+            calendar_part(em, calendar)
         body = {'raw': base64.urlsafe_b64encode(em.as_bytes()).decode('ascii')}
         if thread_id:
             body['threadId'] = thread_id
