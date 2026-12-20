@@ -394,6 +394,9 @@ def names_release(text: str, sha: str, ship_dir: str = None) -> bool:
     return bool(number) and bool(re.search(rf'\bco\s*#{number}\b', low))
 
 
+RUNNER = re.compile(r'\b(?:local|gha|gcb)\b', re.I)   # which runner built and shipped it, the profile's first line
+
+
 def paid(text: str, sha: str, ship_dir: str = None) -> bool:
     """The report itself (claude-shared CLAUDE.md, "The profile report Gene gets, after EVERY release"): the release
     named (names_release), a times table (a `|` row), the critical path and the cuts. Naming "release profile" and the
@@ -401,6 +404,7 @@ def paid(text: str, sha: str, ship_dir: str = None) -> bool:
     low = text.lower()
     return (names_release(text, sha, ship_dir) and '|' in text and 'critical path' in low
             and bool(re.search(r'\bcuts?\b', low))
+            and bool(RUNNER.search(text))   # Gene, 12/19/26 4:25 PM PT: "clearly state if it's local, gcb or gha runner"
             and (not chain(sha, ship_dir) or bool(CHAIN_ROW.search(text))))   # #1242: a word's report has its end row
 
 
@@ -484,10 +488,10 @@ def decide(event: dict, owed: dict, read_tail, done=runs_done, now=None, ship_di
         f'optimize"). '
         + (f'Read the numbers with one command, never by hand: `{PROFILE_COMMAND} {sha}` (add '
            f'`--gate-log <the ship log>` when the push had one). Then reply' if PROFILE_COMMAND else 'Reply')
-        + ' with the four parts: 1. what is live and the '
-        f'smokes; 2. a table `stage | last release | this | change` naming {sha[:7]}; 3. the critical path, with why; '
+        + ' with the four parts: 1. what is live, the '
+        f'smokes and which runner built and shipped it (local, gha or gcb); 2. a table `stage | last release | this | change` naming {sha[:7]}; 3. the critical path, with why; '
         f'4. the cuts, each with its owner, its saving and its state, every other session\'s handed to it live by '
-        f'SendMessage. A reply with the commit, a table row, "critical path" and "cuts" pays it'
+        f'SendMessage. A reply with the commit, a table row, the runner, "critical path" and "cuts" pays it'
         + (f'; {sha[:7]} was a word\'s ("ship apps", "ship tf", "ship play"), so the release is the whole chain, from '
            'the word to both stores\' ends, and the report carries its "word to" row beside the last chain of its kind '
            '(tf-history.jsonl, profiles/<sha>-tf.json)' if chain(sha, ship_dir) else '')

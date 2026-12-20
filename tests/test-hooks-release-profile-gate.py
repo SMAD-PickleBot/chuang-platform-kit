@@ -76,10 +76,17 @@ def main():
 
     owed = {}
     G.record(bash(PUSH_OUT), owed)
-    REPORT = ('49cf7b8b is live.\n| Stage | 56ecb8ff | 49cf7b8b | Change |\n|---|---|---|---|\n| App | 44 s | 42 s | -2 s |\n'
+    REPORT = ('49cf7b8b is live, built and shipped on local.\n| Stage | 56ecb8ff | 49cf7b8b | Change |\n|---|---|---|---|\n| App | 44 s | 42 s | -2 s |\n'
               '**Critical path:** the App run.\n**Cuts:** keep the bundle beside the unpack, Black Widow, 5 s, sent.')
-    check('  the report itself pays it: the commit, a table, the critical path and the cuts',
+    check('  the report itself pays it: the commit, a table, the runner, the critical path and the cuts',
           G.decide({'session_id': 's1'}, owed, transcript(REPORT), done=done), None)
+    owed = {}
+    G.record(bash(PUSH_OUT), owed)
+    check("  the same report naming no runner pays nothing (Gene, 12/19/26 4:25 PM PT: \"clearly state if it's local, gcb or gha runner\")",
+          (G.decide({'session_id': 's1'}, owed, transcript(REPORT.replace(', built and shipped on local', '')), done=done) or {}).get('decision'),
+          'block')
+    owed = {}
+    G.record(bash(PUSH_OUT), owed)
     owed = {}
     G.record(bash(PUSH_OUT), owed)
     check("  naming the release profile and the commit no longer pays it (10/25/26: four ships went by so)",
@@ -234,7 +241,7 @@ def main():
     # SMADPickleBot #848: a report that names the release by its change order alone is paid, when the ship's stages
     # file carries that number; another number, or no number on file, is not
     sha = 'b61fcc0374f39a18a1e4473580b0db4980a8ee8a'
-    report = 'Live: CO #847.\n| stage | last | this |\nCritical path: the phone build.\nCuts: none.'
+    report = 'Live: CO #847, on gha.\n| stage | last | this |\nCritical path: the phone build.\nCuts: none.'
     with tempfile.TemporaryDirectory() as d:
         with open(os.path.join(d, f'stages-{sha}.json'), 'w', encoding='utf-8') as f:
             json.dump({'pushed': True, 'change_order': 847}, f)
@@ -249,7 +256,7 @@ def main():
     # (its tf-history record, or no tf_pipe lock), paid only by a report with its `word to` row or an agent started
     # after that end and asked for the whole chain; a plain ship keeps the old rule
     sha = '514dc30b649fa35dd6f5824055dc2e76468606fb'
-    ship_only = 'Live: 514dc30.\n| stage | last | this |\nCritical path: the App run.\nCuts: none.'
+    ship_only = 'Live: 514dc30, on local.\n| stage | last | this |\nCritical path: the App run.\nCuts: none.'
     whole = ship_only + '\n| word to both ends | 1234 s | 1066 s |'
     stop = {'session_id': 's', 'transcript_path': ''}
     with tempfile.TemporaryDirectory() as d:
