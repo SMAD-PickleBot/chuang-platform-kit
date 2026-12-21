@@ -1,5 +1,14 @@
 # chuang-alerts changelog
 
+## 0.6.0 (2026-12-21)
+
+- `engine.sweep` closes a stale job incident itself (`close_stale`, the one copy `others_open` now calls too). Until
+  now it closed only while another alert was being told, so a failure fixed the next day stood open for a week
+  (SMADPickleBot #3352, this repository's ticket #231).
+- `engine.configure(passed_elsewhere=callable)`, optional: asked once a sweep for each open job incident, it answers
+  when the same run last passed somewhere this engine hears nothing from (a job a host runs on its own machine first),
+  or None. A pass later than the last failure sends Fixed and closes the incident. With no hook, nothing is asked.
+
 ## 0.5.2 (2026-12-07)
 
 - `engine.debounced` decides one error of an incident at a time (SMADPickleBot #3039). Lines logged together are

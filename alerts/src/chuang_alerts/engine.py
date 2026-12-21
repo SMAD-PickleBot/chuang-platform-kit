@@ -87,6 +87,7 @@ _DEFAULTS = {
     'one_off': '',                     # a label prefix of one-off runs, which never run again to say Fixed
     'task_kind': 'task',               # the incident kind of a task the queue gave up on
     'job_stale_days': JOB_STALE_DAYS,  # a job's incident with no failure for this many days is stale; 0 for never
+    'passed_elsewhere': None,          # passed_elsewhere(incident) -> when a job's same run last passed off Cloud Run, or None
     'dead_letter_kind': 'dead_letter',  # the incident kind of a dead-letter topic's alert
     'dead_letter_command': '',         # the host's list/replay/drop command, '{queue}' its queue ('' for none)
     'jobs': {},                        # the catalog's job table, read for a job's step order and step words
@@ -496,6 +497,35 @@ def stale(inc: dict, now) -> bool:
     return bool(stale_why(inc, now))
 
 
+def close_stale(ctx: Context, key: str, inc: dict) -> str:
+    """Close an open incident that is stale (stale_why), its reason kept as closed_why and said in one INFO line; the
+    reason, or '' while it holds. The one copy of the stale close: others_open's and the sweep's."""
+    why = stale_why(inc, ctx.now)
+    if why:
+        ctx.store.set(_CFG['incidents'], key, dict(inc, open=False, closed_at=iso(ctx.now), closed_why=why))
+        _log().info(f"alert mailer: closed {inc.get('label') or key} as {why}")
+    return why
+
+
+def close_passed_elsewhere(ctx: Context, key: str, inc: dict) -> str:
+    """Send a job's Fixed when the host says the same run has passed somewhere this engine hears nothing from
+    (`passed_elsewhere(incident)`, an instant or None): a job run on the host's own machine first, its cloud job only a
+    standby, makes no execution when it passes, so its incident waited for the stale close and then said nothing. A
+    pass no later than the last failure closes nothing. What was done, or ''."""
+    ask = _CFG.get('passed_elsewhere')
+    if ask is None or inc.get('kind') != 'job':
+        return ''
+    passed, last = parse_ts(ask(dict(inc))), parse_ts(inc.get('last_at') or inc.get('first_at'))
+    if passed is None or last is None or passed <= last:
+        return ''
+    label = inc.get('label') or key
+    ctx.tell(_subject(f'Fixed: {label} ({pt(passed)})'),
+             f"Fixed: {label} passed at {pt(passed)}. It had failed since {pt(inc.get('first_at') or last)} "
+             f"({inc.get('count', 1)} failed run(s)).", inc.get('link', ''))
+    ctx.store.set(_CFG['incidents'], key, dict(inc, open=False, closed_at=iso(ctx.now)))
+    return f'{key}: Fixed sent (passed elsewhere)'
+
+
 def others_open(ctx: Context, key: str) -> str:
     """'Also open: ...' for every other open incident, or the all-clear. A stale one (stale_why) is closed here
     instead, its reason kept as closed_why and said in one INFO line, never listed. Each row is judged on its own: one
@@ -510,10 +540,7 @@ def others_open(ctx: Context, key: str) -> str:
     for k, d in rows:
         label = str(d.get('label') or k)
         try:
-            why = stale_why(d, ctx.now)
-            if why:
-                ctx.store.set(incidents, k, dict(d, open=False, closed_at=iso(ctx.now), closed_why=why))
-                _log().info(f'alert mailer: closed {label} as {why}')
+            if close_stale(ctx, k, d):
                 continue
         except Exception as e:   # noqa: BLE001 - one row not judged is listed as it stands
             _log().warning(f'alert mailer: {label} not judged for staleness ({type(e).__name__})')
@@ -1202,7 +1229,24 @@ def sweep(ctx: Context) -> list:
     incidents, pending = _CFG['incidents'], _CFG['pending']
     done = [line for line in flush_folds(ctx) if line]
     for key, inc in ctx.store.all(incidents):
-        if not inc.get('open') or inc.get('kind') not in ('service', 'schedule'):
+        if not inc.get('open'):
+            continue
+        if inc.get('kind') not in ('service', 'schedule'):
+            # A job's (or a given-up task's) incident: its Fixed when the run passed elsewhere, else its stale close,
+            # which until 0.6.0 happened only while another alert was being told (SMADPickleBot #3352: a failure fixed
+            # the next day stood open for a week).
+            try:
+                fixed = close_passed_elsewhere(ctx, key, inc)
+            except Exception as e:   # noqa: BLE001 - the host's own read; the stale close still stands behind it
+                fixed = ''
+                _log().warning(f'alert mailer: {key} not asked whether it passed elsewhere ({type(e).__name__}: {e})')
+            try:
+                why = '' if fixed else close_stale(ctx, key, inc)
+            except Exception as e:   # noqa: BLE001 - one incident never stops the rest; the next sweep tries again
+                why = ''
+                _log().error(f'alert mailer: sweep could not close {key}: {type(e).__name__}: {e}')
+            if fixed or why:
+                done.append(fixed or f'{key}: closed as {why}')
             continue
         try:
             # Inside the guard: one incident whose stamp cannot be read is logged and skipped, never the end of the sweep

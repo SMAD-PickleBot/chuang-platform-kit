@@ -377,6 +377,40 @@ check('  a one-off 9 days old closes as stale; an unreadable or missing stamp is
       ('Also open: hand-three, hand-two', 'stale: a one-off run'))
 configure()
 
+# ---------------------------------------------------------------- the sweep's own closes (0.6.0)
+JOB = {'open': True, 'kind': 'job', 'label': 'nightly', 'first_at': '2026-10-01T09:00:00Z', 'last_at': '2026-10-01T09:00:00Z',
+       'count': 1, 'link': 'https://log'}
+
+
+def swept(inc, now, **extra):
+    """(what the sweep did, the messages, the incident after) for one stored incident, no other alert told."""
+    configure(**extra)
+    st, sent = Store(), []
+    st.set('inc', 'job:nightly', inc)
+    did = E.sweep(E.Context(store=st, google=Google(), send=lambda sub, body, link: sent.append((sub, body)) or ['slack'], now=at(now)))
+    configure()
+    return did, sent, st.d[('inc', 'job:nightly')]
+
+
+did, sent, inc = swept(JOB, '2026-10-08T09:00:01')
+check('sweep: a job incident quiet for 7 days is closed with no other alert told, and nothing is sent (the positive case)',
+      (did, sent, inc['open'], inc['closed_why']), (['job:nightly: closed as stale: no failure in 7 days'], [], False, 'stale: no failure in 7 days'))
+check('  one quiet for 6 days stays open', swept(JOB, '2026-10-07T09:00:00')[2]['open'], True)
+check('  job_stale_days=0 never closes one', swept(JOB, '2026-12-01T09:00:00', job_stale_days=0)[2]['open'], True)
+asked = []
+did, sent, inc = swept(JOB, '2026-10-02T10:00:00', passed_elsewhere=lambda i: asked.append(i['label']) or '2026-10-02T09:00:00Z')
+check('  passed_elsewhere: a pass after the last failure sends one Fixed and closes it',
+      (did, len(sent), sent[0][0], 'nightly passed at Fri 10/2/26 9:00 AM UTC. It had failed since Thu 10/1/26 9:00 AM UTC (1 failed run(s)).' in sent[0][1],
+       inc['open'], 'closed_why' in inc, asked),
+      (['job:nightly: Fixed sent (passed elsewhere)'], 1, 'HOST: Fixed: nightly (Fri 10/2/26 9:00 AM UTC)', True, False, False, ['nightly']))
+check('  a pass before the failure, at it, or none, closes nothing',
+      [swept(JOB, '2026-10-02T10:00:00', passed_elsewhere=lambda i, w=w: w)[:2] for w in ('2026-09-30T09:00:00Z', JOB['last_at'], None)], [([], [])] * 3)
+check('  a host read that raises tells nothing, and the stale close still stands behind it',
+      (swept(JOB, '2026-10-02T10:00:00', passed_elsewhere=lambda i: 1 / 0)[:2], swept(JOB, '2026-10-09T10:00:00', passed_elsewhere=lambda i: 1 / 0)[0]),
+      (([], []), ['job:nightly: closed as stale: no failure in 7 days']))
+check('  a dead letter is neither asked nor closed: its messages wait for a person',
+      swept(dict(JOB, kind='dead_letter'), '2026-12-01T09:00:00', passed_elsewhere=lambda i: '2026-11-30T09:00:00Z')[2]['open'], True)
+
 # ---------------------------------------------------------------- jobs
 s, o = Store(), Outbox()
 s.set('inc', 'job:nightly', {'open': True, 'kind': 'job', 'label': 'nightly', 'first_at': '2026-10-09T00:00:00Z',
