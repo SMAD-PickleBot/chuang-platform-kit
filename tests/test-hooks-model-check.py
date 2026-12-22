@@ -40,6 +40,7 @@ def base_env(records=None):
     """The environment with every CLAUDE_MODEL_CHECK* of the box's removed and the records folder set to a test one."""
     e = {k: v for k, v in os.environ.items() if not k.startswith('CLAUDE_MODEL_CHECK')}
     e['CLAUDE_MODEL_CHECK_RECORDS'] = (records or NO_RECORDS).replace('\\', '/')
+    e['CLAUDE_MODEL_CHECK_SESSIONS'] = NO_RECORDS + '-list'   # never the box's own list of sessions (a case sets its own)
     return e
 
 
@@ -67,6 +68,7 @@ def env_for(state, desktop=True, hold=None, **extra):
     e['CLAUDE_MODEL_CHECK_FILE'] = state.replace('\\', '/')
     e['CLAUDE_MODEL_CHECK_HOLD_FILE'] = (hold or state + '.hold').replace('\\', '/')
     e['CLAUDE_MODEL_CHECK_READING_FILE'] = (state + '.fable').replace('\\', '/')   # never the box's own reading
+    e['CLAUDE_MODEL_CHECK_OFF_FILE'] = (state + '.off').replace('\\', '/')          # nor its own off switch
     e.update(extra)
     return e
 
@@ -480,6 +482,29 @@ def main():
     ctx = said('ship', old)
     check('  a recorder from before `plain`, which prints a JSON object, adds nothing and breaks nothing',
           (ctx.startswith('Pacific clock: '), 'old shape' in ctx), (True, False))
+
+    # 1.49.0 (chuang-platform-kit-tickets #233; Gene, 12/22/26 12:23 PM PT: "lets stop with the hourly model check")
+    off = os.path.join(d, 'off.last')
+    write(off + '.off', '')
+    write(off + '.fable', f'{int(time.time()) - 700} 97\n')   # near the line: 10 minutes, were the check on
+    rec = make_records(os.path.join(d, 'off-records'), [('Ann', 'claude-fable-5-2', False)])
+    rc, text, _ = lib(off, CLAUDE_MODEL_CHECK_RECORDS=rec)
+    check('1.49.0, the positive case: with the off file there, a due check reads the all-models window alone and still starts the handover at 99',
+          (rc, text.startswith('Account limit check'), 'Weekly / all models' in text, 'at 99 or more the account handover starts now' in text,
+           read(off).isdigit()), ('0', True, True, True, True))
+    check('  it reads no Fable window, names no session or model, and asks for no switch, hold or note',
+          [w in text for w in ('Fable', 'Ann', 'set_session_model', 'model-check-hold.sh', 'SendMessage', 'newest Opus')], [False] * 6)
+    write(off, f'{int(time.time()) - 700}\n')
+    early = lib(off)[1]
+    write(off, f'{int(time.time()) - 3700}\n')
+    write(off + '.hold', f'{int(time.time()) + 86400}\n')
+    held = lib(off)[1]
+    os.remove(off + '.off')
+    os.remove(off + '.hold')
+    write(off, f'{int(time.time()) - 700}\n')
+    check('  an old reading of 97 brings no 10-minute cadence, a hold changes nothing, and with the file gone the check is back',
+          (early, held.startswith('Account limit check'), 'Model check, due now' in lib(off, CLAUDE_MODEL_CHECK_RECORDS=rec)[1]), ('', True, True))
+    check('  its text rides the hook\'s JSON whole', any(c in text for c in '"\\%\t\n'), False)
 
     shutil.rmtree(d, ignore_errors=True)
     print(f'\n{len(FAILS)} failure(s)')

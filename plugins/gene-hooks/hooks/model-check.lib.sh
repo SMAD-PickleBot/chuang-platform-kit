@@ -70,6 +70,12 @@
 # carried forward to about 96.5, so nothing switched, and the window reached 100 within 25 minutes, during a session's
 # own long turn with no prompt, which no check rode. So the switch comes at 90; a last reading of 85 or more makes the
 # check due every 10 minutes instead of hourly; and pacific-clock.sh runs the check on tool results as well as prompts.
+# And since 1.49.0 (chuang-platform-kit-tickets #233; Gene, 12/22/26 12:23 PM PT: "lets stop with the hourly model check -
+# I'm fine with Opus 5.6 all the time, and will manually switch a session to Fable 5.2 if/when needed") a box can turn the
+# model part off for good: while $HOME/.claude/model-check.off exists (CLAUDE_MODEL_CHECK_OFF_FILE is the suite's) no Fable
+# window is read, no session's model is read or switched and no 10-minute cadence runs, whatever a hold or an old reading
+# says. The one thing left is the all-models window, read once an hour and said only at 99, since that is what starts the
+# account handover before the account runs out. Deleting the file brings the model check back.
 MODEL_CHECK_EVERY_DEFAULT=3600
 MODEL_CHECK_NEAR=85
 MODEL_CHECK_NEAR_EVERY=600
@@ -88,7 +94,9 @@ model_check() {
   # Near the line, every 10 minutes (1.42.0, SMADPickleBot #2628): a last reading of MODEL_CHECK_NEAR or more, under a
   # day old, with no hold ahead, makes the check due after MODEL_CHECK_NEAR_EVERY seconds. Builtins only, read on every
   # prompt and tool result, so a burst at 94 is seen within minutes instead of the next hour.
-  if [ -z "$CLAUDE_MODEL_CHECK_EVERY" ]; then
+  local off=""
+  [ -f "${CLAUDE_MODEL_CHECK_OFF_FILE:-$HOME/.claude/model-check.off}" ] && off=1
+  if [ -z "$CLAUDE_MODEL_CHECK_EVERY$off" ]; then
     local nfile="${CLAUDE_MODEL_CHECK_READING_FILE:-$HOME/.claude/model-check.fable}" nline="" nat="" npct=""
     local nhfile="${CLAUDE_MODEL_CHECK_HOLD_FILE:-$HOME/.claude/model-check.hold}" nhold=""
     [ -f "$nfile" ] && IFS= read -r nline <"$nfile" 2>/dev/null
@@ -110,6 +118,10 @@ model_check() {
   [ $((now - last)) -ge "$every" ] || return 0
   # Written before the text is set: a second session prompted in the same second reads the box as checked.
   printf '%s\n' "$now" >"$file" 2>/dev/null || return 0
+  if [ -n "$off" ]; then   # 1.49.0: the account's own limit alone; no model is read or switched, and no process runs
+    MODEL_CHECK_TEXT="Account limit check (the model check is off on this box, chuang-platform-kit-tickets #233: switch no session's model). Before your answer, call get_usage and read the one window labeled Weekly / all models: at 99 or more the account handover starts now, before anything else, unless your project's handover record shows one already begun for this account today (the account-handover skill says what marks it): tell Gene in one line that the account is at 99 percent and the handover has begun, then run that skill's part (a). Otherwise say nothing of this check."
+    return 0
+  fi
   # No late notice since 1.26.0 (Gene, 11/15/26 7:49 AM PT: "why do you announce it didn't occur hourly? That's just
   # useless noise"): a check runs on a prompt, so a gap only means nobody was prompted, which nobody can act on after.
   # The hold script by its absolute path, from this file's own folder (BASH_SOURCE, never $0, which is boot.sh's):
