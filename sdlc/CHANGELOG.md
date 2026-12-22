@@ -3,6 +3,16 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.80.3 - 2026-12-22 PT
+
+Additive; no host call site has to change. **`Scrum: blocked by owner/name#N` waits on that repository's ticket**
+(chuang-platform-kit-tickets #232). `scrum_line` kept the repository and `plan` read the number alone, so the card was
+linked to this repository's ticket of the same number, given its state, and that ticket could be given another owner:
+SMADPickleBot #3359 waited on the kit's #231 and was unblocked by SMADPickleBot's own #231, closed weeks before. The
+new `foreign_wait(line, repo)` reads such a line as `blocked on owner/name#N`, which the sweep already follows in the
+ticket's own repository: the blocked light until it closes, no link and no owner change here, and no ETA asked for. A
+bare `#N` and the repository's own full name are as they were.
+
 ## 0.80.2 - 2026-12-14 PT
 
 Additive; no host call site has to change. **A failed image build says the failing step's own error**

@@ -443,6 +443,25 @@ p = splan(card(light='busy'), blocked_kit, foreign=[('acme/kit#174', 'CLOSED', a
 check('  the same wait written `blocked on`, one of its tickets still open: blocked, and linked to nothing here',
       ([a for a in p['actions'] if a[0] in ('link', 'light', 'label')], p['state'].startswith('blocked on')),
       ([('light', 'blocked'), ('label', 'blocked')], True))
+# 0.80.3 (chuang-platform-kit-tickets #232): `blocked by` another repository's ticket waits on that ticket. SMADPickleBot
+# #3359's own line, 12/21/26 5:06 PM PT: it was linked to SMADPickleBot's #231, closed weeks before, and unblocked.
+by_kit = S.scrum_line([say('Scrum: blocked by acme/kit#231 | Lee', 30)], LOGIN)
+p = splan(card(light='busy'), by_kit, foreign=[('acme/kit#231', 'OPEN', '')])
+check("0.80.3, the positive case: `blocked by` another repository's open ticket: blocked, no link, nobody's owner changed "
+      'and nothing asked here, even with a closed #231 of its own linked',
+      (sorted(p['actions']), p['state'], p['question'],
+       [a for a in splan(card(light='stop', labels=('blocked',)), by_kit, blockers=[(231, 'CLOSED')],
+                         foreign=[('acme/kit#231', 'OPEN', '')])['actions']]),
+      ([('label', 'blocked'), ('light', 'blocked')], 'blocked on acme/kit#231 (Lee can unblock it), no ETA', '', []))
+p = splan(card(light='stop', labels=('blocked',)), by_kit, foreign=[('acme/kit#231', 'CLOSED', after)])
+check('  that ticket closed: unblocked, and said by its full name',
+      (sorted(p['actions']), 'acme/kit#231' in p['change']), ([('light', 'shipyard'), ('unlabel', 'blocked')], True))
+p = splan(card(light='busy'), by_kit, foreign=[('acme/kit#231', 'UNKNOWN', '')])
+check('  that ticket not readable this time: still blocked', [a for a in p['actions'] if a[0] == 'light'], [('light', 'blocked')])
+own_line = {'kind': 'blocked by', 'ref': 9, 'ref_repo': 'Acme/App', 'who': ''}
+check("  this repository's own full name, a bare number, another kind and no line are left as they are",
+      [S.foreign_wait(x, 'acme/app') == x for x in (own_line, dict(own_line, ref_repo=''),
+                                                    {'kind': 'next', 'ref': 9, 'ref_repo': 'acme/kit'}, {})], [True] * 4)
 # 0.71.0 (SMADPickleBot #2633; Gene, 11/28/26 5:02 PM PT: "If it is waiting on a future event and has an ETA, then the
 # ticket is Scheduled not Blocked, so the Light needs to change"): a closed ticket never makes a wait blocked, and the
 # owner's `scheduled` always shows the scheduled light. The three cards' own lines that sat blocked that day.
@@ -702,6 +721,27 @@ check("  the comment's own test: the marker and an app or the lead as its author
        S._sweep_status(dict(by_app, author={'login': 'acme-pipeline[bot]'}), LOGIN),
        S._sweep_status(dict(by_app, body='> ' + by_app['body']), LOGIN)),
       (True, True, False, True, False))
+
+
+
+class TwoRepositories(S.GitHub):
+    """The board's repository, and another one whose every ticket is open; `asked` is what was read there."""
+    asked = []
+
+    def card(self, n, repo=''):
+        if not repo:
+            return super().card(n)
+        self.asked.append((repo, n))
+        return {'state': 'OPEN', 'closedAt': None}
+
+
+far = Board({'status:"Building"': [dict(card(640), status='Building')], 'is:closed': [], 'is:draft': []},
+            issues={640: issue(640, [say('Scrum: blocked by acme/kit#231 | Lee', 3)]), 231: issue(231, state='CLOSED')})
+far_lines = S.sweep(CFG, TwoRepositories(CFG, run=far), Records(), now=NOW)
+check("0.80.3, the whole sweep: `blocked by acme/kit#231` reads that ticket in its own repository, and neither links nor "
+      "touches this repository's #231",
+      (TwoRepositories.asked, any('blocked on acme/kit#231' in ln for ln in far_lines), [w for w in far.writes if w[1] == 231 or w[0] == 'link']),
+      ([('acme/kit', 231)], True, []))
 # 0.26.0 (SMADPickleBot #1450): a card in the working column nobody has started is asked about again every
 # UNSTARTED_AGAIN_MINUTES, where every other question waits ASK_AGAIN_HOURS (a card dragged in at 9:22 AM sat until
 # 1:14 PM on one missed letter)

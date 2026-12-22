@@ -233,6 +233,19 @@ WAIT_KINDS = ('blocked on', 'blocked by')   # an owner's wait (`scheduled` reads
 REF_RE = re.compile(r'(?:\b([\w.-]+/[\w.-]+))?#(\d+)')   # #N, or owner/name#N with its repository
 
 
+def foreign_wait(line: dict, repo: str) -> dict:
+    """A `blocked by owner/name#N` line on another repository's ticket as the wait on that ticket it is (`blocked on
+    owner/name#N`, `said` keeping the owner's own word), so the one rule that reads a ticket in its own repository
+    follows it; any other line as given. 0.80.3 (chuang-platform-kit-tickets #232): SMADPickleBot #3359 waited on
+    chuang-platform-kit-tickets#231 and was linked to SMADPickleBot's own #231, closed weeks before, and so unblocked
+    27 minutes later; the number would also have given this repository's ticket another owner."""
+    theirs = line.get('ref_repo') or ''
+    if line.get('kind') != 'blocked by' or not line.get('ref') or not theirs or theirs.lower() == (repo or '').lower():
+        return line
+    ask = f"{theirs}#{line['ref']}" + (f" ({line['who']} can unblock it)" if line.get('who') else '')
+    return dict(line, kind='blocked on', said='blocked by', ask=ask, ref=None, ref_repo='', who='')
+
+
 ANY_SCRUM = re.compile(r'^\s*Scrum:\s*(.+)$', re.I | re.M)
 
 
@@ -401,7 +414,7 @@ def plan(card: dict, facts: dict, state: dict, now: datetime, cfg: dict) -> dict
     who_leads = lead()
     back = _tickets.stage('next', cfg)
     n, light, prio = card['number'], card.get('light') or '', card.get('priority') or ''
-    line, blockers = facts.get('line') or {}, facts.get('blockers') or []
+    line, blockers = foreign_wait(facts.get('line') or {}, cfg.get('repo')), facts.get('blockers') or []
     labels = card.get('labels') or []
     out = {'state': '', 'question': '', 'actions': [], 'change': ''}
     open_blockers = [b for b, s in blockers if s == 'OPEN']
@@ -489,12 +502,13 @@ def plan(card: dict, facts: dict, state: dict, now: datetime, cfg: dict) -> dict
         named_open = [r for r in named if r in open_blockers
                       or (r not in linked_now and named_states.get(r, 'OPEN') != 'CLOSED')]
         on_tickets = bool(named_open or open_blockers or foreign_open)
-        sched = bool(scheduled) and (explicit or not on_tickets)
+        by_ticket = line.get('said') == 'blocked by'   # foreign_wait: a block by another repository's ticket, never a date
+        sched = bool(scheduled) and (explicit or not on_tickets) and not by_ticket
         # 0.71.1 (#2633's review): a ticket the wait names that the sweep could not read this time keeps the light the
         # card already shows, so one refused read never flips a card between the two lights and back
         unread = ([r for r in named if r not in linked_now and named_states.get(r) == 'UNKNOWN']
                   + [r for r, s, _at in foreign if s not in ('OPEN', 'CLOSED')])
-        if unread and not explicit and light and light in (blocked, scheduled):
+        if unread and not explicit and not by_ticket and light and light in (blocked, scheduled):
             sched = light == scheduled
         wait_role, wait_light = ('scheduled', scheduled) if sched else ('blocked', blocked)
         word = 'scheduled for' if sched else 'blocked on'
@@ -550,7 +564,7 @@ def plan(card: dict, facts: dict, state: dict, now: datetime, cfg: dict) -> dict
         if eta and eta <= now:
             out['question'] = (f"#{n} is {word} {what}, and its ETA ({pt(eta)}) has passed: is the wait over? "
                                f"`Scrum: building | eta <when>` to pick it up, or {again} with the new end of the wait.")
-        elif not eta:
+        elif not eta and not by_ticket:   # a block by a ticket ends when that ticket closes, so no date is asked for
             out['question'] = f"#{n} is {word} {what} with no ETA: when should the wait be over? {again}."
         return out
 
@@ -1401,7 +1415,8 @@ def sweep(cfg=None, gh=None, store=None, mail=None, now=None, dry=False, out=pri
         open_rows.append(c)
         starts[n] = last
         login = _tickets.comment_login(cfg)   # every session comments as one account (#2145)
-        line = scrum_line(comments, login, skip=('done',))   # `done` is a closed card's word, read past here
+        # `done` is a closed card's word, read past here
+        line = foreign_wait(scrum_line(comments, login, skip=('done',)), cfg['repo'])
         closed = ()
         theirs = line.get('ref_repo') or ''   # #2006: a full reference is read in its own repository
         if theirs and theirs.lower() == cfg['repo'].lower():
