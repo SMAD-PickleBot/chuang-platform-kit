@@ -27,6 +27,17 @@ function toChatId(jid) {
   return `${user}@c.us`;
 }
 
+/**
+ * `{mentions}` for a group message whose words tag someone, `{}` otherwise (SMADPickleBot #3374). A tag is '@' and a
+ * number, as WhatsApp writes one in an incoming message; WhatsApp shows and notifies it as a tag only when the message
+ * also lists who was tagged, which Baileys takes as `mentions`. Without the list the group reads a bare number.
+ */
+function tagged(chatId, text) {
+  if (!String(chatId || '').endsWith('@g.us')) return {};
+  const numbers = [...String(text || '').matchAll(/(?<![\w@.])@(\d{7,15})(?!\w)/g)].map((m) => `${m[1]}@s.whatsapp.net`);
+  return numbers.length ? { mentions: [...new Set(numbers)] } : {};
+}
+
 // --- requests: GREEN-API body -> what to hand Baileys ----------------------------------------------------------
 
 /** The GREEN-API methods this gateway answers, each to a plan: `{op, ...}` the socket layer carries out. */
@@ -37,7 +48,8 @@ const METHODS = {
     // link-preview-js, which this gateway does not install; each send then logged "url generation failed" and went
     // with no preview anyway (SMADPickleBot #3013, 66 of 66 sends on 12/7/26). No preview is what members have had
     // since the gateway took over, now on purpose and with no fetch from the VM.
-    return { op: 'send', jid: toJid(b.chatId), content: { text: b.message, linkPreview: null },
+    return { op: 'send', jid: toJid(b.chatId),
+             content: { text: b.message, linkPreview: null, ...tagged(b.chatId, b.message) },
              quoted: b.quotedMessageId || null };
   },
   sendFileByUrl: (b) => {
@@ -47,14 +59,16 @@ const METHODS = {
     const content = image
       ? { image: { url: b.urlFile }, caption: b.caption || undefined }
       : { document: { url: b.urlFile }, fileName: name, caption: b.caption || undefined };
-    return { op: 'send', jid: toJid(b.chatId), content, quoted: b.quotedMessageId || null };
+    return { op: 'send', jid: toJid(b.chatId), content: { ...content, ...tagged(b.chatId, b.caption) },
+             quoted: b.quotedMessageId || null };
   },
   sendReaction: (b) => ({
     op: 'react', jid: toJid(b.chatId), id: required(b.idMessage, 'idMessage'), text: b.reaction || '',
   }),
   editMessage: (b) => {
     requireText(b.message, 'message');
-    return { op: 'edit', jid: toJid(b.chatId), id: required(b.idMessage, 'idMessage'), text: b.message };
+    return { op: 'edit', jid: toJid(b.chatId), id: required(b.idMessage, 'idMessage'), text: b.message,
+             ...tagged(b.chatId, b.message) };
   },
   deleteMessage: (b) => ({ op: 'delete', jid: toJid(b.chatId), id: required(b.idMessage, 'idMessage') }),
   getGroupData: (b) => ({ op: 'group', jid: toJid(required(b.groupId, 'groupId')) }),

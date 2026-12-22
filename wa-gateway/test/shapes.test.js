@@ -11,6 +11,24 @@ test('the positive case: sendMessage is a send of its words to the chat', () => 
     { op: 'send', jid: '15550002222@s.whatsapp.net', content: { text: 'hi', linkPreview: null }, quoted: null });
 });
 
+test('a tag in a group message is listed in mentions, for a post, a caption and an edit (SMADPickleBot #3374)', () => {
+  const words = 'see you there @15550003333 and @15550004444, thanks @15550003333!';
+  const who = ['15550003333@s.whatsapp.net', '15550004444@s.whatsapp.net'];
+  const post = S.METHODS.sendMessage({ chatId: GROUP, message: words });
+  assert.deepEqual(post.content, { text: words, linkPreview: null, mentions: who });
+  const picture = S.METHODS.sendFileByUrl({ chatId: GROUP, urlFile: 'https://x/a.png', fileName: 'a.png', caption: words });
+  assert.deepEqual(picture.content.mentions, who);
+  assert.deepEqual(S.METHODS.editMessage({ chatId: GROUP, idMessage: 'X', message: words }).mentions, who);
+});
+
+test('no tag, no mentions: a name, an email address, a short or joined number, and any direct message', () => {
+  for (const words of ['hi @Ann Alpha', 'write to ann@15550003333.example', '@123456', '@15550003333abc', '5 @ 7pm']) {
+    assert.equal('mentions' in S.METHODS.sendMessage({ chatId: GROUP, message: words }).content, false, words);
+  }
+  assert.equal('mentions' in S.METHODS.sendMessage({ chatId: '15550002222@c.us', message: '@15550003333' }).content, false);
+  assert.equal('mentions' in S.METHODS.editMessage({ chatId: GROUP, idMessage: 'X', message: 'new' }), false);
+});
+
 test('ids: a group id stays, @c.us becomes @s.whatsapp.net and back, a device suffix is dropped', () => {
   assert.equal(S.toJid(GROUP), GROUP);
   assert.equal(S.toJid('15550002222'), '15550002222@s.whatsapp.net');
