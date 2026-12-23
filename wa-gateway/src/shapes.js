@@ -35,8 +35,20 @@ function toChatId(jid) {
 function tagged(chatId, text) {
   if (!String(chatId || '').endsWith('@g.us')) return {};
   const numbers = [...String(text || '').matchAll(/(?<![\w@.])@(\d{7,15})(?!\w)/g)].map((m) => `${m[1]}@s.whatsapp.net`);
-  return numbers.length ? { mentions: [...new Set(numbers)] } : {};
+  return { ...(numbers.length ? { mentions: [...new Set(numbers)] } : {}),
+           ...(marked(text) ? { mentionAll: true } : {}) };
 }
+
+/**
+ * A host's own mark that an @all is to notify the whole group (SMADPickleBot #3390): '@', U+2060 (a word joiner, which
+ * shows nothing) and 'all'. A plain '@all' stays words, so a host's automatic posts that say it notify nobody. It rides
+ * in the words, as a tag's number does, so a post, a caption and an edit all carry it through every hop to here.
+ */
+const ALL_MARK = /@\u2060(all)(?!\w)/gi;
+function marked(text) { return String(text || '').search(ALL_MARK) >= 0; }
+
+/** The words as the chat reads them: every mark taken out, whatever the chat. */
+function plain(text) { return typeof text === 'string' ? text.replace(ALL_MARK, '@$1') : text; }
 
 // --- requests: GREEN-API body -> what to hand Baileys ----------------------------------------------------------
 
@@ -49,7 +61,7 @@ const METHODS = {
     // with no preview anyway (SMADPickleBot #3013, 66 of 66 sends on 12/7/26). No preview is what members have had
     // since the gateway took over, now on purpose and with no fetch from the VM.
     return { op: 'send', jid: toJid(b.chatId),
-             content: { text: b.message, linkPreview: null, ...tagged(b.chatId, b.message) },
+             content: { text: plain(b.message), linkPreview: null, ...tagged(b.chatId, b.message) },
              quoted: b.quotedMessageId || null };
   },
   sendFileByUrl: (b) => {
@@ -57,8 +69,8 @@ const METHODS = {
     const name = b.fileName || 'file';
     const image = /\.(jpe?g|png|webp|gif)$/i.test(name);
     const content = image
-      ? { image: { url: b.urlFile }, caption: b.caption || undefined }
-      : { document: { url: b.urlFile }, fileName: name, caption: b.caption || undefined };
+      ? { image: { url: b.urlFile }, caption: plain(b.caption) || undefined }
+      : { document: { url: b.urlFile }, fileName: name, caption: plain(b.caption) || undefined };
     return { op: 'send', jid: toJid(b.chatId), content: { ...content, ...tagged(b.chatId, b.caption) },
              quoted: b.quotedMessageId || null };
   },
@@ -67,7 +79,7 @@ const METHODS = {
   }),
   editMessage: (b) => {
     requireText(b.message, 'message');
-    return { op: 'edit', jid: toJid(b.chatId), id: required(b.idMessage, 'idMessage'), text: b.message,
+    return { op: 'edit', jid: toJid(b.chatId), id: required(b.idMessage, 'idMessage'), text: plain(b.message),
              ...tagged(b.chatId, b.message) };
   },
   deleteMessage: (b) => ({ op: 'delete', jid: toJid(b.chatId), id: required(b.idMessage, 'idMessage') }),

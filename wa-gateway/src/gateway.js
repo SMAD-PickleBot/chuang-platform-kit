@@ -216,7 +216,7 @@ async function carry(plan) {
     case 'edit': {
       const key = journal.key(plan.id, plan.jid);
       const sent = await sock.sendMessage(plan.jid, { text: plan.text, edit: key,
-        ...(plan.mentions ? { mentions: plan.mentions } : {}) });
+        ...(plan.mentions ? { mentions: plan.mentions } : {}), ...(plan.mentionAll ? { mentionAll: true } : {}) });
       return { idMessage: sent?.key?.id || plan.id };
     }
     case 'delete': {

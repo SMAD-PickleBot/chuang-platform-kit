@@ -21,6 +21,29 @@ test('a tag in a group message is listed in mentions, for a post, a caption and 
   assert.deepEqual(S.METHODS.editMessage({ chatId: GROUP, idMessage: 'X', message: words }).mentions, who);
 });
 
+test('a marked @all in a group message tags everyone, the mark taken out, for a post, a caption and an edit (SMADPickleBot #3390)', async () => {
+  const words = 'Courts open @\u2060all, ask @15550003333';
+  const reads = 'Courts open @all, ask @15550003333';
+  const post = S.METHODS.sendMessage({ chatId: GROUP, message: words }).content;
+  assert.deepEqual(post, { text: reads, linkPreview: null, mentions: ['15550003333@s.whatsapp.net'], mentionAll: true });
+  const picture = S.METHODS.sendFileByUrl({ chatId: GROUP, urlFile: 'https://x/a.png', fileName: 'a.png', caption: '@\u2060All hi' }).content;
+  assert.deepEqual([picture.caption, picture.mentionAll], ['@All hi', true]);
+  const edited = S.METHODS.editMessage({ chatId: GROUP, idMessage: 'X', message: words });
+  assert.deepEqual([edited.text, edited.mentionAll], [reads, true]);
+  // what goes on the wire, by the library's own builder: WhatsApp's everyone tag beside the numbers
+  const { generateWAMessageContent } = await import('baileys');
+  const wire = (await generateWAMessageContent(post, {})).extendedTextMessage;
+  assert.deepEqual([wire.text, wire.contextInfo.nonJidMentions, wire.contextInfo.mentionedJid], [reads, 1, ['15550003333@s.whatsapp.net']]);
+});
+
+test('no everyone tag: a plain @all, a longer word, and a direct message, whose mark is still taken out', () => {
+  for (const words of ['Hey @all', 'ask @\u2060allen', 'mail x@all.example']) {
+    const { content } = S.METHODS.sendMessage({ chatId: GROUP, message: words });
+    assert.deepEqual([content.text, 'mentionAll' in content], [words, false], words);
+  }
+  assert.deepEqual(S.METHODS.sendMessage({ chatId: '15550002222@c.us', message: 'hi @\u2060all' }).content, { text: 'hi @all', linkPreview: null });
+});
+
 test('no tag, no mentions: a name, an email address, a short or joined number, and any direct message', () => {
   for (const words of ['hi @Ann Alpha', 'write to ann@15550003333.example', '@123456', '@15550003333abc', '5 @ 7pm']) {
     assert.equal('mentions' in S.METHODS.sendMessage({ chatId: GROUP, message: words }).content, false, words);
