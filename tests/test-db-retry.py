@@ -6,8 +6,8 @@ on a serverless Postgres gets the same three guards. Pinned, positive case first
   - idle_out(): a connection checked in `seconds` or more ago is refused at checkout with the disconnect error (the
     pool then opens a new one), `say` hearing 'idle_out'; a busier one is handed out; `seconds` may be a callable read
     at each checkout; a new connection says 'connect'; a `say` that raises fails nothing;
-  - dropped(): a connection-level error whose words say the far end closed it, through `.orig` and `__cause__`;
-    a query's own error and a loop of causes are not;
+  - dropped(): a connection-level error whose words say the far end closed it, through `.orig` and `__cause__`, and
+    as the driver's subclass for its SQLSTATE; a query's own error and a loop of causes are not;
   - on_engine_error() marks a drop a disconnect and notes it on the request; retried_read() is true only then;
   - RetryDroppedReads: a GET answered 5xx after a drop is run once more and only the second answer is sent, with one
     WARNING; a 5xx with no drop, a 200 and a POST are passed on untouched; the rerun carries no mark;
@@ -131,6 +131,22 @@ check("  through a wrapper's .orig", db.dropped(Wrapped('(psycopg.OperationalErr
 caused = RuntimeError('a route failed')
 caused.__cause__ = InterfaceError('connection is closed')
 check("  and through __cause__", db.dropped(caused), True)
+
+
+class ProtocolViolation(OperationalError):   # psycopg's class for SQLSTATE 08P01
+    pass
+
+
+class AdminShutdown(OperationalError):   # and for 57P01
+    pass
+
+
+pooler = ProtocolViolation('server shutting down')
+check("the pooler shutting its server connection is a drop, raised as psycopg's subclass", db.dropped(pooler), True)
+check("  and through a wrapper's .orig", db.dropped(Wrapped('(psycopg.errors.ProtocolViolation) x', pooler)), True)
+check("the server ending the connection is a drop, raised as its own subclass",
+      db.dropped(AdminShutdown('terminating connection due to administrator command')), True)
+check("a subclass with a query's own words is not", db.dropped(ProtocolViolation('bind message supplies 1 parameter')), False)
 check("a query's own error is not", db.dropped(OperationalError('relation "x" does not exist')), False)
 check("the right words on another kind of error are not", db.dropped(ValueError('connection reset')), False)
 a, b = RuntimeError('a'), RuntimeError('b')

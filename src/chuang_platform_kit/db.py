@@ -177,17 +177,20 @@ def idle_out(engine, seconds, *, say=None, listen=None, disconnect=None, clock=t
 # cannot replay its read, so the engine notes the drop on the request and RetryDroppedReads runs a GET or HEAD whose
 # 5xx followed one once more.
 DROPPED_WORDS = ('unexpected eof', 'server closed the connection', 'consuming input failed', 'connection reset',
-                 'terminating connection', 'connection is closed', 'ssl syscall error', 'connection not open')
+                 'terminating connection', 'connection is closed', 'ssl syscall error', 'connection not open',
+                 'server shutting down')   # the last is the pooler's own (pgbouncer, SQLSTATE 08P01)
 _noted = __import__('contextvars').ContextVar('db_dropped', default=None)
 
 
 def dropped(exc) -> bool:
     """Whether `exc` (or what it wraps) is the far end closing the connection under a statement, never a query's own
-    fault: a connection-level OperationalError or InterfaceError whose message says so (DROPPED_WORDS)."""
+    fault: a connection-level OperationalError or InterfaceError, or a subclass of one, whose message says so
+    (DROPPED_WORDS). psycopg raises an error the server sent as the subclass of its SQLSTATE (ProtocolViolation,
+    AdminShutdown), so the class is looked for among its bases, not by its own name."""
     seen = set()
     while exc is not None and id(exc) not in seen:
         seen.add(id(exc))
-        if type(exc).__name__ in ('OperationalError', 'InterfaceError') and any(
+        if {'OperationalError', 'InterfaceError'} & {c.__name__ for c in type(exc).__mro__} and any(
                 w in str(exc).lower() for w in DROPPED_WORDS):
             return True
         exc = getattr(exc, 'orig', None) or exc.__cause__
