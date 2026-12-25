@@ -84,11 +84,22 @@ def decide(event, read_tail, now=None):
     reply = last_reply(read_tail(event.get('transcript_path') or ''))
     if not reply:
         return None
+    lines = read_tail(event.get('transcript_path') or '')
     opens, closes = bool(STAMP.match(reply)), ends_stamped(reply)
     t = pacific_now(now)
     stamp = f"{t.month}/{t.day}/{t:%y} " + t.strftime('%I:%M %p').lstrip('0')
     if opens and closes:
-        off = drift(reply, t)
+        given = clock_given(lines)
+        wrong = [s for s in stamps_of(reply) if given and minute_of(s) != given]
+        if wrong:
+            had = f'{given.month}/{given.day}/{given:%y} ' + given.strftime('%I:%M %p').lstrip('0')
+            return {'decision': 'block',
+                    'reason': f'Your reply is stamped {wrong[0]} but the latest clock reading you had was {had}. Send one '
+                              f'short line, "— {stamp} PT · ticket: #N", saying the reply above is complete and what its '
+                              f'stamp should have been (do not repeat it). A stamp is copied from the latest "Pacific '
+                              f'clock:" hook line exactly, never estimated, not by a minute (Gene, 12/24/26: "Time stamp '
+                              f'is THE MOST IMPORTANT THING in software development").'}
+        off = None if given else drift(reply, t)   # held to the time now only when no reading was found
         if off is None:
             missing = [where for where, ok in zip(('opening', 'closing'), names_ticket(reply)) if not ok]
             if missing:
@@ -98,7 +109,7 @@ def decide(event, read_tail, now=None):
                                   f'"ticket: none" when no ticket owns it), saying the reply above is complete (do not '
                                   f'repeat it). Every stamp, opening and closing, is "{TICKET_FORM}" (Gene, 10/31/26: '
                                   f'"also write the ticket # you\'re working on - if none, then say ticket: none").'}
-            return (evidence(reply, read_tail(event.get('transcript_path') or ''), event.get('cwd'))
+            return (evidence(reply, lines, event.get('cwd'))
                     or do_now(event))
         return {'decision': 'block',
                 'reason': f'Your reply\'s stamp is {abs(off)} minute(s) {"ahead of" if off > 0 else "behind"} the clock: it is '
@@ -172,6 +183,69 @@ def drift(reply: str, now_pacific):
         return None
     off = round((stamped - now_pacific.replace(tzinfo=None, second=0, microsecond=0)).total_seconds() / 60)
     return None if -BEHIND_OK <= off <= AHEAD_OK else off
+
+
+# A clock reading the session was handed (1.50.0, chuang-platform-kit-tickets #240): the clock hook's own record, or the
+# clock in a refusal or a held reply, which the session was told to copy. stamp-gate.sh's awk reads the same three.
+READ = r'(\d{1,2}/\d{1,2}/\d{2} \d{1,2}:\d{2} [AP]M)'
+CLOCK_LINE = re.compile(r'Pacific clock: [A-Z][a-z]{2} ' + READ)
+REFUSED_CLOCK = re.compile(r'starts "' + READ + ' PT')
+HELD_CLOCK = re.compile(READ + ' PT')
+
+
+def minute_of(text):
+    """A stamp as a minute (a naive datetime), or None when it is no date."""
+    m = re.match(r'(\d+)/(\d+)/(\d+)\s+(\d+):(\d+)\s?([AP])M', text.strip(), re.I)
+    if not m:
+        return None
+    mo, d, y, h, mi = (int(x) for x in m.groups()[:5])
+    try:
+        return datetime(y + 2000 if y < 100 else y, mo, d, h % 12 + (12 if m.group(6).upper() == 'P' else 0), mi)
+    except ValueError:
+        return None
+
+
+def stamps_of(reply: str) -> list:
+    """The reply's opening stamp and the one on its last line, as written."""
+    lines = [ln for ln in reply.strip().splitlines() if ln.strip()]
+    found = [re.search(DATE_TIME, m.group(0)) for m in (STAMP.match(reply), END_STAMP.search(lines[-1]) if lines else None) if m]
+    return [m.group(0) for m in found]
+
+
+def clock_given(lines):
+    """The newest clock reading the session had when it wrote its last message (a naive Pacific datetime), or None when
+    the transcript's tail holds none. A clock line quoted in a file, a command or a prompt is no reading."""
+    newest = given = None
+    for line in lines:
+        if ' PT' not in line and '"assistant"' not in line:
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        kind, m = entry.get('type'), None
+        if kind == 'attachment':
+            a = entry.get('attachment') or {}
+            if a.get('type') == 'hook_additional_context':
+                m = CLOCK_LINE.search(' '.join(map(str, a['content'])) if isinstance(a.get('content'), list) else str(a.get('content')))
+        elif kind in ('user', 'assistant'):
+            content = (entry.get('message') or {}).get('content')
+            blocks = content if isinstance(content, list) else [{'type': 'text', 'text': content or ''}]
+            blocks = [b for b in blocks if isinstance(b, dict)]
+            if kind == 'assistant':
+                if any(b.get('type') == 'text' and str(b.get('text')).strip() for b in blocks):
+                    given = newest
+                continue
+            for b in blocks:
+                said = b.get('content') if b.get('type') == 'tool_result' else b.get('text')
+                if isinstance(said, str) and re.match(r'(<tool_use_error>)?PreToolUse:', said):
+                    m = REFUSED_CLOCK.search(said) or m
+                elif isinstance(said, str) and said.startswith('Stop hook feedback:'):
+                    m = HELD_CLOCK.search(said) or m
+        read = minute_of(m.group(1)) if m else None
+        if read and (newest is None or read > newest):
+            newest = read
+    return given
 
 
 def names_ticket(reply: str) -> tuple:

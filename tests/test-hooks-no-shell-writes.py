@@ -4,10 +4,13 @@
 
     python tests/test-hooks-no-shell-writes.py      # prints PASS/FAIL per case and "N failure(s)"
 """
+import atexit
 import importlib.util
 import json
 import os
+import shutil
 import sys
+import tempfile
 
 import bounded
 
@@ -16,7 +19,35 @@ spec = importlib.util.spec_from_file_location('nsw', os.path.join(HERE, 'no-shel
 H = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(H)
 
-REFUSED = [
+TMP = tempfile.gettempdir().replace('\\', '/')
+CLONE = tempfile.mkdtemp().replace('\\', '/')   # a checkout in the temp folder is a project, not scratch
+atexit.register(shutil.rmtree, CLONE, True)
+os.makedirs(CLONE + '/.git')
+os.environ.setdefault('TEMP', tempfile.gettempdir())
+
+# 1.50.0 (chuang-platform-kit-tickets #240): what stays refused beside the scratch files let through
+STILL_REFUSED = [
+    ('Bash', f"cat > '{CLONE}/a.py' <<'E'\nx\nE"),
+    ('Bash', f'echo x > {TMP}/a.txt; echo y > notes.md'),
+    ('Bash', f'echo x > {TMP}/../a.txt'),
+    ('Bash', 'echo x > "$S/a.txt"'),
+    ('Bash', 'S=/d/code/x; echo x > "$S/a.txt"'),
+    ('Bash', f"sed -i 's/a/b/' {TMP}/a.py notes.md"),
+    ('Bash', "git ls-files | xargs sed -i 's/a/b/'"),
+    ('Bash', f"python - <<'P'\nopen('{TMP}/a','w').write('x')\nP"),
+    ('Bash', f"cat <<'E' | tee {TMP}/a.txt notes.md\nx\nE"),
+]
+SCRATCH = [
+    ('Bash', f"cat > '{TMP}/a.py' <<'E'\nprint('a > b')\nE"),
+    ('Bash', "cat > \"$TEMP/a.py\" <<'E'\nx\nE\npython \"$TEMP/a.py\""),
+    ('Bash', f'S="{TMP}/pad"; echo x > "$S/a.txt"'),
+    ('Bash', f"printf 'x' >> {TMP}/a.txt 2>/dev/null"),
+    ('Bash', f"sed -i 's/a/b/' {TMP}/a.py"),
+    ('Bash', f"sed -i -e 's/a/b/' -e 's/c/d/' '{TMP}/a.py'"),
+    ('Bash', f"tee {TMP}/a.yml <<'E'\na: 1\nE"),
+]
+
+REFUSED = STILL_REFUSED + [
     ('Bash', "cat > notes.md <<'EOF'\nhello\nEOF"),
     ('Bash', 'cat >> a.txt'),
     ('Bash', 'echo "x=1" > config.env'),
@@ -38,7 +69,7 @@ REFUSED = [
     ('PowerShell', "New-Item -ItemType File -Path a.txt -Value 'x'"),
 ]
 
-ALLOWED = [
+ALLOWED = SCRATCH + [
     ('Bash', "git -c user.name=Claude commit -q -F - <<'EOF'\nA subject > with an arrow\n\n- a bullet\nEOF"),
     ('Bash', 'gh run list --limit 3 > /dev/null 2>&1'),
     ('Bash', 'python scripts/run-tests.py --select "$L" 2>&1 | grep -E "FAIL|suites,"'),

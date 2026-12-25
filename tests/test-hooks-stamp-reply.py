@@ -99,6 +99,32 @@ out = S.decide({}, reply_at('10/13/26 5:47 AM'), NOON)
 check('  drift: two minutes behind blocks', (out['decision'], '2 minute(s) behind' in out['reason']), ('block', True))
 check('  drift: across midnight by the date', S.drift('x\n— 10/12/26 11:59 PM PT', S.pacific_now(
     datetime(2026, 10, 13, 7, 0, tzinfo=timezone.utc))), None)  # utc-ok: 12:00 AM PDT 10/13, a minute after
+# 1.50.0 (chuang-platform-kit-tickets #240): both stamps are the newest clock reading the session had, exactly
+def clock(stamp):
+    return json.dumps({'type': 'attachment', 'attachment': {'type': 'hook_additional_context', 'content': [f'Pacific clock: Tue {stamp} PT.']}})
+
+
+def reply_at(first, last):
+    return line('assistant', [{'type': 'text', 'text': f'{first} PT · ticket: #240\n\nDone.\n\n— {last} PT · ticket: #240'}])
+
+
+def judged(*lines):
+    return S.decide({}, tail([PROMPT, *lines]), NOON) or {}
+
+
+A, B = '10/13/26 5:45 AM', '10/13/26 5:46 AM'   # four minutes before NOON: a copy is right however late the reply lands
+check('#240: a reply copying its latest clock line ends the turn', judged(clock('10/13/26 05:45 AM'), reply_at(A, A)), {})
+out = judged(clock('10/13/26 05:45 AM'), reply_at(A, B))
+check('  a closing stamp a minute past it is held, naming both and the clock to write',
+      (out.get('decision'), f'stamped {B}' in out.get('reason', ''), f'you had was {A}' in out.get('reason', ''),
+       '— 10/13/26 5:49 AM PT' in out.get('reason', '')), ('block', True, True, True))
+check('  an opening stamp off by a minute is held too', judged(clock('10/13/26 05:45 AM'), reply_at(B, A)).get('decision'), 'block')
+check('  a clock line quoted in a tool result is no reading',
+      judged(clock('10/13/26 05:45 AM'), line('user', [{'type': 'tool_result', 'content': 'Pacific clock: Tue 10/13/26 05:46 AM PT.'}]),
+             reply_at(A, A)), {})
+check('  a refusal\'s clock is one',
+      judged(clock('10/13/26 05:45 AM'), line('user', [{'type': 'tool_result', 'content': 'PreToolUse:Bash hook error: x starts "10/13/26 5:46 AM PT", y'}]),
+             reply_at(B, B)), {})
 check('  drift: a four-digit year is not judged', S.drift('x\n— 10/13/2026 9:00 AM PT', S.pacific_now(NOON)), None)
 
 # the real script: any error exits 0 with no output (never traps a session)

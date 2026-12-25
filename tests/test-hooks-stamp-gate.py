@@ -49,6 +49,12 @@ def tool_use():
     return line('assistant', [{'type': 'tool_use', 'name': 'Bash', 'input': {'command': 'ls'}}])
 
 
+def clock(stamp):
+    """The clock hook's own record, as Claude Code writes it: "12/24/26 07:48 PM"."""
+    return json.dumps({'attachment': {'type': 'hook_additional_context', 'content': [f'Pacific clock: Thu {stamp} PT.'],
+                                      'hookName': 'PostToolUse:Bash'}, 'type': 'attachment', 'uuid': f'u-{next(_ids)}'}, separators=(',', ':'))
+
+
 def text(t):
     return line('assistant', [{'type': 'text', 'text': t}])
 
@@ -254,6 +260,37 @@ def main():
     code, err = gate([prompt(), text(f'**{at(5)} PT** next'), tool_use()])
     check('  five minutes ahead is refused, naming the stamp and the clock',
           (code, 'Stamp ahead of the clock' in err, at(5) in err), (2, True, True))
+
+    # 1.50.0 (chuang-platform-kit-tickets #240): a stamp is the newest clock reading the session had, exactly
+    def said_at(stamp):
+        return text(f'{stamp} PT · ticket: #240 ok')
+    check('#240: an exact copy of the latest clock line passes, whatever the time is now',
+          gate([prompt(), clock('12/24/26 07:48 PM'), said_at('12/24/26 7:48 PM'), tool_use()])[0], 0)
+    code, err = gate([prompt(), clock('12/24/26 07:48 PM'), said_at('12/24/26 7:49 PM'), tool_use()])
+    check('  a minute past it is refused, naming both', (code, 'Stamp not copied' in err, '"12/24/26 7:49 PM"' in err,
+                                                        'you had was "12/24/26 07:48 PM"' in err), (2, True, True, True))
+    check('  a minute before it is refused too',
+          gate([prompt(), clock('12/24/26 07:48 PM'), said_at('12/24/26 7:47 PM'), tool_use()])[0], 2)
+    check('  a message is judged by the clock it had, not by one that came after a long command',
+          gate([prompt(), clock('12/24/26 07:48 PM'), said_at('12/24/26 7:48 PM'), tool_use(), TOOL_RESULT,
+                clock('12/24/26 07:58 PM'), tool_use()])[0], 0)
+    check('  the newest of several readings counts, in any order, and noon and midnight are read right',
+          (gate([prompt(), clock('12/24/26 12:01 PM'), clock('12/24/26 11:59 AM'), said_at('12/24/26 12:01 PM'), tool_use()])[0],
+           gate([prompt(), clock('12/24/26 11:59 PM'), clock('12/25/26 12:00 AM'), said_at('12/25/26 12:00 AM'), tool_use()])[0],
+           gate([prompt(), clock('12/24/26 11:59 PM'), clock('12/25/26 12:00 AM'), said_at('12/24/26 11:59 PM'), tool_use()])[0]), (0, 0, 2))
+    refused = line('user', [{'type': 'tool_result', 'content': 'PreToolUse:Bash hook error: [command hook 2]: Stamp not copied: your last '
+                             'message says "12/24/26 7:59 PM" but ... Write one line that starts "12/24/26 7:52 PM PT", the middle dot'}])
+    check('  the clock a refusal hands over is a reading, and the wrong stamp it quotes is not',
+          (gate([prompt(), clock('12/24/26 07:48 PM'), refused, said_at('12/24/26 7:52 PM'), tool_use()])[0],
+           gate([prompt(), clock('12/24/26 07:48 PM'), refused, said_at('12/24/26 7:59 PM'), tool_use()])[0]), (0, 2))
+    held = line('user', 'Stop hook feedback:\nYour reply did not close. Send one short line, "— 12/24/26 7:53 PM PT · ticket: #N"')
+    check('  so is the clock of a held reply',
+          gate([prompt(), clock('12/24/26 07:48 PM'), held, said_at('12/24/26 7:53 PM'), tool_use()])[0], 0)
+    quoted = line('user', [{'type': 'tool_result', 'content': 'notes.md: Pacific clock: Thu 12/24/26 09:00 PM PT.'}])
+    check('  a clock line quoted in a file is no reading',
+          gate([prompt(), clock('12/24/26 07:48 PM'), quoted, said_at('12/24/26 7:48 PM'), tool_use()])[0], 0)
+    check('  with no reading at all the time now decides, and the refusal says so',
+          ('no clock line was found' in gate([prompt(), said_at(at(5)), tool_use()])[1]), True)
 
     s = Session()
     lines = [prompt(), text('10/17/26 12:45 AM PT · ticket: #671 ok'), tool_use()]

@@ -87,12 +87,25 @@ case "$cmd" in
     esac ;;
 esac
 
-case "$cmd" in
-  *"push"*"--force"*|*"push"*" -f "*)
-    case "$cmd" in
-      *--force-with-lease*) ;;
-      *) deny "BLOCKED: force push without --force-with-lease. Several sessions push to one repo; a plain --force discards whatever another one pushed." ;;
-    esac ;;
+# A force push is a `git push` whose own arguments hold --force or -f (1.50.0, chuang-platform-kit-tickets #240). Until
+# then any command with "push" somewhere and " -f " anywhere after it was refused: `for h in pre-push; do [ -f "$h" ]`
+# and a `git push` beside a `cut -f 1`, both read-only or harmless. So the command is cut into its simple commands (at a
+# newline, ;, |, & and &&, a redirection's & apart) and each is read alone. `$G push -f` counts, G being any variable.
+# Quoted text is still read as if it ran, so `bash -c "git push -f"` is refused, and so is a grep for those words.
+case "$cmd" in *push*)
+  seg=${cmd//'\\\n'/ }          # a line continued with a backslash is one command
+  seg=${seg//'\n'/$'\n'}; seg=${seg//'\t'/ }
+  seg=${seg//'>&'/>}; seg=${seg//'&>'/>}
+  seg=${seg//[;|&]/$'\n'}
+  val="(\"[^\"]*\"|'[^']*'|[^[:space:]\"'])+"
+  push_re="(^|[^[:alnum:]_./-])(git|git\\.exe|\\\$\\{?[[:alnum:]_]+\\}?)([[:space:]]+(-[cC][[:space:]]+$val|-$val))*[[:space:]]+push([[:space:]].*|\$)"
+  force_re="[[:space:]](--force|-[a-zA-Z]*f[a-zA-Z]*)([[:space:]\"')]|\$)"
+  while IFS= read -r one; do
+    [[ "$one" =~ $push_re ]] || continue
+    args=${BASH_REMATCH[0]#*push}
+    case "$args" in *--force-with-lease*) continue ;; esac
+    [[ "$args" =~ $force_re ]] && deny "BLOCKED: force push without --force-with-lease. Several sessions push to one repo; a plain --force discards whatever another one pushed."
+  done <<< "$seg" ;;
 esac
 
 exit 0

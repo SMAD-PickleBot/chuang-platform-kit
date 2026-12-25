@@ -87,11 +87,32 @@ read -r nm nd ny nh nmin < <(TZ='PST8PDT,M3.2.0,M11.1.0' printf '%(%m %d %y %H %
 # globally enforced"): a stamp more than a minute past the clock was written from a running guess, not copied. Only
 # ahead is refused here: the newest text can honestly be many minutes old when a long command ends, so behind is the
 # Stop hook's to judge, on a reply written moments before it runs.
+# Since 1.50.0 (chuang-platform-kit-tickets #240; Gene, 12/24/26 7:54 PM PT: "Time stamp is THE MOST IMPORTANT THING in
+# software development") a stamp is held to the reading it was copied from, not to the time now: "differs <uuid>
+# <stamp>|<reading>" when it is not exactly the newest clock reading the transcript holds before the message. The minute
+# of slack above let a good guess through (7:49 written on a 7:48 reading, twice that evening). A reading is a clock
+# hook's own record, or the clock a refusal or a held reply handed the session to copy; a clock line quoted in a file or
+# a command is neither. A message older than its next readings is judged by the one it had, so a long command never
+# makes an honest stamp wrong. No reading in the tail: the check against the time now, as before, and the refusal says so.
 judge() { tail -c 262144 "$t" | awk -v nm="$nm" -v nd="$nd" -v ny="$ny" -v nh="$nh" -v nmin="$nmin" '
   function mins(y, m, d, h, mi,   a, yy, mm) {  # minutes since an epoch, from the civil date (Howard Hinnant)
     if (y < 100) y += 2000
     a = (m <= 2); yy = y - a; mm = m + (a ? 9 : -3)
     return ((365 * yy + int(yy / 4) - int(yy / 100) + int(yy / 400) + int((153 * mm + 2) / 5) + d) * 1440) + h * 60 + mi
+  }
+  function stampmins(st,   p, h) {  # "12/24/26 7:48 PM" (or 07:48, or a four-digit year) as minutes
+    split(st, p, /[\/ \t:]+/)
+    h = p[4] % 12; if (toupper(substr(st, length(st) - 1)) == "PM") h += 12
+    return mins(p[3] + 0, p[1] + 0, p[2] + 0, h, p[5] + 0)
+  }
+  function reading(st,   v) { v = stampmins(st); if (v > newest) { newest = v; newestst = st } }
+  /"type":"attachment"/ {
+    if ($0 ~ /"type":"hook_(additional_context|success)"/ && match($0, /Pacific clock: [A-Z][a-z][a-z] [0-9]+\/[0-9]+\/[0-9]+ [0-9]+:[0-9]+ [AP]M/)) reading(substr($0, RSTART + 19, RLENGTH - 19))
+    next
+  }
+  /"type":"user"/ {
+    if ($0 ~ /"content":"(<tool_use_error>)?PreToolUse:/ && match($0, /starts \\"[0-9]+\/[0-9]+\/[0-9]+ [0-9]+:[0-9]+ [AP]M PT/)) reading(substr($0, RSTART + 9, RLENGTH - 12))
+    else if ($0 ~ /"content":"Stop hook feedback:/ && match($0, /[0-9]+\/[0-9]+\/[0-9]+ [0-9]+:[0-9]+ [AP]M PT/)) reading(substr($0, RSTART, RLENGTH - 3))
   }
   /"type":"user"/ { if ($0 !~ /"tool_result"/ && $0 !~ /"isMeta":true/) { last = ""; id = "" } next }
   /"type":"assistant"/ {
@@ -101,16 +122,16 @@ judge() { tail -c 262144 "$t" | awk -v nm="$nm" -v nd="$nd" -v ny="$ny" -v nh="$
     # on 11/25/26. A quote inside a message is escaped, so this marker is always the call itself.
     if ((i = index(s, "\"type\":\"tool_use\"")) > 0) s = substr(s, 1, i)
     while ((i = index(s, "\"type\":\"text\",\"text\":\"")) > 0) { s = substr(s, i + 22); last = substr(s, 1, 200); found = 1 }
-    if (found) { id = ""; if (match($0, /"uuid":"[^"]*"/)) id = substr($0, RSTART + 8, RLENGTH - 9) }
+    if (found) { had = newest; hadst = newestst; id = ""; if (match($0, /"uuid":"[^"]*"/)) id = substr($0, RSTART + 8, RLENGTH - 9) }
   }
   END {
     if (last == "") { print "ok"; exit }
     gsub(/^([ \t]|\\n)+/, "", last); sub(/^\*\*/, "", last)
     # The date leads the time (Gene, 10/17/26 5:21 AM PT: "add date too mm/dd/yy"), required since 1.2.0: "10/17/26 5:21 AM PT".
     if (!match(last, /^[0-9][0-9]?\/[0-9][0-9]?\/[0-9][0-9]([0-9][0-9])?[ \t]+[0-9][0-9]?:[0-9][0-9] ?(AM|PM|am|pm)/)) { print "no " id; exit }
-    sl = RLENGTH; st = substr(last, 1, sl); split(st, p, /[\/ \t:]+/)
-    h = p[4] % 12; if (toupper(substr(st, length(st) - 1)) == "PM") h += 12
-    if (nh != "" && mins(p[3] + 0, p[1] + 0, p[2] + 0, h, p[5] + 0) > mins(ny + 0, nm + 0, nd + 0, nh + 0, nmin + 0) + 1) { print "ahead " id " " st; exit }
+    sl = RLENGTH; st = substr(last, 1, sl)
+    if (had > 0) { if (stampmins(st) != had) { print "differs " id " " st "|" hadst; exit } }
+    else if (nh != "" && stampmins(st) > mins(ny + 0, nm + 0, nd + 0, nh + 0, nmin + 0) + 1) { print "ahead " id " " st; exit }
     # The ticket the turn works on, after the stamp on its own line (1.13.0, SMADPickleBot #671; Gene, 10/31/26: "also
     # write the ticket # you are working on - if none, then say ticket: none"): "PT · ticket: #N" or "ticket: none". Any
     # separator but a letter, a digit or a backslash (the JSON "\n" ends the line); a "·" escape counts as one.
@@ -166,7 +187,7 @@ plan_gate() {
   return 0
 }
 verdict=$(judge)
-case "$verdict" in no*|ahead*) ;; *) activity "$verdict"; plan_gate; exit 0 ;; esac
+case "$verdict" in no*|ahead*|differs*) ;; *) activity "$verdict"; plan_gate; exit 0 ;; esac
 
 # A miss is read again before it is refused (1.5.0, Gene 10/20/26 1:55 PM PT; Snow White's transcript that afternoon):
 # Claude Code stamps a text entry when it is made but appends it to the file later, so the gate often judged the line
@@ -178,7 +199,7 @@ for w in ${STAMP_GATE_WAIT-0.25 0.25 0.5}; do
   sleep "$w" 2>/dev/null || break
   again=$(judge)
   case "$again" in
-    no*|ahead*) verdict="$again" ;;
+    no*|ahead*|differs*) verdict="$again" ;;
     *) field session_id sid || sid=default
        printf 'rescued %s\n' "${verdict#* }" >> "${TMPDIR:-${TEMP:-/tmp}}/stamp-gate-${sid//[^A-Za-z0-9-]/}" 2>/dev/null
        activity "$again"
@@ -202,8 +223,12 @@ fi
 # pacific-clock.sh's way: a bash builtin with the US DST rule string (msys has no zone database).
 clock=$(TZ='PST8PDT,M3.2.0,M11.1.0' printf '%(%m/%d/%y %I:%M %p)T' -1 2>/dev/null)
 clock="${clock/ 0/ }"
+if [ "$kind" = differs ]; then
+  printf 'Stamp not copied: your last message says "%s" but the latest clock reading you had was "%s". A stamp is copied from that line exactly, never estimated, not by a minute. Write one line that starts "%s PT", the middle dot (U+00B7) and "ticket: #N", then make the call again. (gene-hooks stamp-gate.sh; Gene 12/24/26: "Time stamp is THE MOST IMPORTANT THING in software development".)\n' "${stamped%%|*}" "${stamped#*|}" "${clock:-<the PT clock>}" >&2
+  exit 2
+fi
 if [ "$kind" = ahead ]; then
-  printf 'Stamp ahead of the clock: your last message says "%s" but it is %s PT now. A stamp is copied from the latest "Pacific clock:" hook line, never advanced by felt time. Write one line that starts "%s PT", the middle dot (U+00B7) and "ticket: #N", then make the call again. (gene-hooks stamp-gate.sh; Gene 10/20/26: "Your time stamp is drifting badly from my iOS time".)\n' "$stamped" "${clock:-<the PT clock>}" "${clock:-<the PT clock>}" >&2
+  printf 'Stamp ahead of the clock: your last message says "%s" but it is %s PT now (no clock line was found before it, so it was held to the time now). A stamp is copied from the latest "Pacific clock:" hook line, never advanced by felt time. Write one line that starts "%s PT", the middle dot (U+00B7) and "ticket: #N", then make the call again. (gene-hooks stamp-gate.sh; Gene 10/20/26: "Your time stamp is drifting badly from my iOS time".)\n' "$stamped" "${clock:-<the PT clock>}" "${clock:-<the PT clock>}" >&2
   exit 2
 fi
 if [ "$kind" = noticket ]; then

@@ -41,10 +41,26 @@ def main():
           run('git commit -m "x"', project), (2, 'BLOCKED: a Claude session commits as Cla'))
     for label, command in (('git add -A', 'git add -A'), ('git add .', 'git add .'), ('git commit -a', f'{AS_CLAUDE.replace("commit", "commit -a")}'),
                            ('--no-verify', f'{AS_CLAUDE} --no-verify'), ('a force push', 'git push --force origin main'),
-                           ('the short force push, last in a compound command', f'{AS_CLAUDE} && git push -f')):
+                           ('the short force push, last in a compound command', f'{AS_CLAUDE} && git push -f'),
+                           # 1.50.0 (#240): the real forms, however the call is written
+                           ('a force push after the branch', 'git push origin main --force'),
+                           ('one with git options before it', 'git -C "/d/a b" -c user.name="A B" push -f origin main'),
+                           ('one with short flags together', 'git push -uf origin main'),
+                           ('one on its own line', 'git fetch\ngit push -f origin main 2>&1 | tail -3'),
+                           ('one continued on a second line', 'git push origin main \\\n  --force'),
+                           ('one after a redirection', 'git push origin main 2>&1 --force'),
+                           ('one through a variable', 'G="git -C /d/x"; $G push -f'),
+                           ('one inside bash -c', 'bash -c "git push -f"')):
         check(f'  refused: {label}', run(command, project)[0], 2)
     for label, command in (('a commit as Claude', AS_CLAUDE), ('a named file', 'git add .gitignore'), ('a path under .', 'git add ./a/b.py'),
-                           ('a force push with a lease', 'git push --force-with-lease origin main'), ('no git at all', 'ls -la'),
+                           ('a force push with a lease', 'git push --force-with-lease origin main'),
+                           # 1.50.0 (#240): "push" and " -f " that are not one git push
+                           ('a file test beside a hook named pre-push (12/24/26)',
+                            'H=$(git config core.hooksPath); for h in pre-push commit-msg; do f="$H/$h"; [ -f "$f" ] && wc -l "$f"; done'),
+                           ('a push beside another program\'s -f', 'git push origin HEAD:dock 2>&1 | cut -d" " -f 1'),
+                           ('a push, then rm -f', 'git push origin HEAD:dock && rm -f notes.txt'),
+                           ('a push then another program\'s --force', 'git push origin main; npm ci --force'),
+                           ('a branch whose name ends in -f', 'git push origin fix-f'), ('no git at all', 'ls -la'),
                            ('git status', 'git status --short')):
         check(f'  passes: {label}', run(command, project)[0], 0)
     check('  CLAUDE_GIT_GUARD_OFF turns it off', run('git add -A', project, {'CLAUDE_GIT_GUARD_OFF': '1'})[0], 0)
