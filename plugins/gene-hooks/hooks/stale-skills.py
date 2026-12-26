@@ -4,7 +4,7 @@ SMADPickleBot #1665).
 
 Why: on 11/16/26 10:01 PM PT a session told "Start handoff" followed its account-handover skill as its context held it,
 version 0.8.18, loaded days earlier and re-stated after a compaction, while 0.8.31 was installed: it gave Gene the steps
-of a process retired two weeks before. skill-current.lib.sh (1.20.0) checks a skill only when the Skill tool loads it; a
+of a process retired two weeks before. Claude Code hands the Skill tool the newest installed copy, but a
 compaction re-states the skills it saw without a Skill call, in an `invoked_skills` attachment of the transcript, so
 nothing compared them.
 

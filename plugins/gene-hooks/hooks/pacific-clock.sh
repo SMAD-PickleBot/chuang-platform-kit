@@ -74,19 +74,15 @@ fi
 clock=$(TZ='PST8PDT,M3.2.0,M11.1.0' printf '%(%a %m/%d/%y %I:%M %p)T' -1 2>/dev/null)
 [ -n "$clock" ] || exit 0
 if [ "$event" = PostToolUse ]; then
-  # A Skill call's text checked against the newest installed copy (1.20.0, SMADPickleBot #1169): skill-current.lib.sh,
-  # beside this script in the version boot.sh chose, so a running session gets it with no reload.
-  scdir="${BASH_SOURCE[0]%/*}"
-  [ "$scdir" = "${BASH_SOURCE[0]}" ] && scdir=.
-  [ -f "$scdir/skill-current.lib.sh" ] && . "$scdir/skill-current.lib.sh" && skill_current
   # The model check on tool results too (1.42.0, SMADPickleBot #2628): a session's own long turn has no prompt, and on
   # 11/28/26 the Fable window went from 94 to 100 inside one. Builtins only unless the check falls due.
-  [ -f "$scdir/model-check.lib.sh" ] && . "$scdir/model-check.lib.sh" && model_check
-  [ -n "$MODEL_CHECK_TEXT" ] && SKILL_CURRENT_TEXT="${SKILL_CURRENT_TEXT:+$SKILL_CURRENT_TEXT }$MODEL_CHECK_TEXT"
+  mcdir="${BASH_SOURCE[0]%/*}"
+  [ "$mcdir" = "${BASH_SOURCE[0]}" ] && mcdir=.
+  [ -f "$mcdir/model-check.lib.sh" ] && . "$mcdir/model-check.lib.sh" && model_check
   # The time alone on a tool result (1.31.0, SMADPickleBot #1807; Gene, 11/18/26 4:20 AM PT, "Do all 5 cuts"): the
   # instruction rides every prompt's line and the stamp gate enforces it, so repeating it on every tool result cost
   # about 50 tokens a call for nothing.
-  printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"Pacific clock: %s PT.%s"}}' "$clock" "${SKILL_CURRENT_TEXT:+ $SKILL_CURRENT_TEXT}"
+  printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"Pacific clock: %s PT.%s"}}' "$clock" "${MODEL_CHECK_TEXT:+ $MODEL_CHECK_TEXT}"
   exit 0
 fi
 printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"Pacific clock: %s PT. Every reply you write begins with this stamp, the date and the time (mm/dd/yy h:mm am/pm PT; Gene, 10/17/26). A time you write (a note'"'"'s stamp, a doc, a reply) is copied from this line, never estimated. A stamp from a tool or a machine (GitHub, Cloud Logging, Sentry, Postgres, Pub/Sub) is UTC unless it names a zone, with or without a Z: convert it (PT = UTC-7 PDT / UTC-8 PST) before quoting it. A time from Gene is PT.%s%s%s"}}' "$clock" "${FRESH_TEXT:+ $FRESH_TEXT}" "${RELEASE_NOTE:+ $RELEASE_NOTE}" "${MODEL_CHECK_TEXT:+ $MODEL_CHECK_TEXT}"

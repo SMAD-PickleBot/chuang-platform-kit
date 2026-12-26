@@ -10,7 +10,7 @@
           },
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/boot.sh\" plugin-version.sh",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/boot.sh\" compaction-mark.sh",
             "timeout": 5
           },
           {

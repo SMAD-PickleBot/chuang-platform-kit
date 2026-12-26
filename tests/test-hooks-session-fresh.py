@@ -3,7 +3,7 @@
 cannot see for itself, handed to it on its next prompt. A compacted session's re-stated skills against the newest
 installed copy (11/16/26: a session followed its 0.8.18 handover skill while 0.8.31 was installed), and an account
 switch since its last prompt (Gene, 11/16/26 10:13 PM PT: "Why do I even need to prompt the hibernating sw to read
-bootstrap.md?"). pacific-clock.sh and plugin-version.sh run through bash as the host runs them, against a plugin cache,
+bootstrap.md?"). pacific-clock.sh and compaction-mark.sh run through bash as the host runs them, against a plugin cache,
 a transcript and an app data folder made in a temp folder. Standard library only; the positive case first.
 
     python tests/test-hooks-session-fresh.py
@@ -18,7 +18,8 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOOKS = os.path.join(HERE, '..', 'plugins', 'gene-hooks', 'hooks')
 CLOCK = os.path.join(HOOKS, 'pacific-clock.sh').replace('\\', '/')
-VERSION = os.path.join(HOOKS, 'plugin-version.sh').replace('\\', '/')
+MARK = os.path.join(HOOKS, 'compaction-mark.sh').replace('\\', '/')
+OLD_NAME = os.path.join(HOOKS, 'plugin-version.sh').replace('\\', '/')   # what a session from before 1.52.0 asks for
 STALE = os.path.join(HOOKS, 'stale-skills.py')
 BASH = shutil.which('bash') or 'bash'
 FAILS = []
@@ -62,12 +63,12 @@ def clock(d, sid, tp, app=None, note=None, extra=None):
     return json.loads(out)['hookSpecificOutput']['additionalContext'] if out else ''
 
 
-def start(d, sid, source):
-    env = dict(os.environ, HOME=d.replace('\\', '/'), CLAUDE_SESSION_FRESH_STATE=os.path.join(d, 'state').replace('\\', '/'),
-               CLAUDE_PLUGIN_ROOT=os.path.join(d, 'noplugin').replace('\\', '/'))
-    bounded.run([BASH, VERSION], input=json.dumps({'hook_event_name': 'SessionStart', 'source': source, 'session_id': sid}),
-                   capture_output=True, text=True, encoding='utf-8', env=env, timeout=30)
-    return os.path.exists(os.path.join(d, 'state', f'stale-{sid}.mark'))
+def start(d, sid, source, script=MARK):
+    """Whether a SessionStart left the session's mark, and what the hook said (nothing, always)."""
+    env = dict(os.environ, HOME=d.replace('\\', '/'), CLAUDE_SESSION_FRESH_STATE=os.path.join(d, 'state').replace('\\', '/'))
+    r = bounded.run([BASH, script], input=json.dumps({'hook_event_name': 'SessionStart', 'source': source, 'session_id': sid}),
+                    capture_output=True, text=True, encoding='utf-8', env=env, timeout=30)
+    return os.path.exists(os.path.join(d, 'state', f'stale-{sid}.mark')), r.stdout
 
 
 def main():
@@ -90,8 +91,11 @@ def main():
     check('  a transcript that cannot be read prints nothing and exits 0', (r.returncode, r.stdout), (0, ''))
 
     # through the hooks: the compaction's mark, then the prompt
-    check('a SessionStart from a compaction marks the session; one from a fresh start does not',
-          (start(d, 'sess1', 'compact'), start(d, 'sess2', 'startup')), (True, False))
+    check('a SessionStart from a compaction or a resume marks the session; one from a fresh start does not; none says a word',
+          (start(d, 'sess1', 'compact'), start(d, 'sess3', 'resume'), start(d, 'sess2', 'startup')),
+          ((True, ''), (True, ''), (False, '')))
+    check('  its old name plugin-version.sh, which a session from before 1.52.0 still asks for, does the same and warns of '
+          'no plugin (kit #242)', start(d, 'sess4', 'compact', OLD_NAME), (True, ''))
     ctx = clock(d, 'sess1', tp)
     check('  the next prompt names the stale skill and has the session load it again with the Skill tool, once',
           ('Stale skills' in ctx, 'account-handover is the 0.8.18 copy' in ctx, 'load it again with the Skill tool' in ctx,

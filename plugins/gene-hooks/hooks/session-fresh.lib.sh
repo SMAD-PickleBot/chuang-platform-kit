@@ -1,7 +1,7 @@
 # Sourced by pacific-clock.sh on UserPromptSubmit (1.28.0, SMADPickleBot #1665): two things a session cannot see for
 # itself, each handed to it once, on its next prompt.
 #
-# 1. Stale skills. plugin-version.sh, on SessionStart with source compact or resume, writes a mark for the session
+# 1. Stale skills. compaction-mark.sh, on SessionStart with source compact or resume, writes a mark for the session
 #    (stale-skills.mark under STATE). The next prompt finds the mark, removes it and runs stale-skills.py once on the
 #    transcript, which names every re-stated skill whose copy is older than the newest installed one. Why: on 11/16/26 a
 #    compacted session followed the account-handover skill at 0.8.18 while 0.8.31 was installed (Gene, 10:09 PM PT:
