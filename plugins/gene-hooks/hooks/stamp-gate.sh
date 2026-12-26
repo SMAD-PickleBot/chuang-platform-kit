@@ -66,13 +66,24 @@ case "$event" in
     esac ;;
 esac
 case "$event" in *'"agent_id"'*) helper; exit 0 ;; esac
-# The foreground guard rides this hook (1.7.0, Gene 10/21/26 12:05 AM PT: long runners in the background, "add it to a
+# The shell guards ride this hook (1.7.0, Gene 10/21/26 12:05 AM PT: long runners in the background, "add it to a
 # hook"): a hook added to hooks.json reaches a session only at its next start, while this script runs from the newest
-# installed version on every call of every open session (boot.sh). Shell calls only, about 130 ms each.
+# installed version on every call of every open session (boot.sh). Shell calls only. The foreground guard runs on each,
+# about 130 ms; since 1.51.0 (chuang-platform-kit-tickets #242) powershell-quotes and poll-loop-guard are hooks of their
+# own, started only when the call holds what they look for: a PowerShell call with a single quote, a call with "sleep".
+guard() {   # guard NAME: refuse the call with NAME.sh's reason when it refuses
+  local err
+  err=$(printf '%s' "$event" | bash "$(dirname "${BASH_SOURCE[0]}")/$1.sh" 2>&1 >/dev/null)
+  if [ $? -eq 2 ]; then printf '%s\n' "$err" >&2; exit 2; fi
+}
+case "$event" in
+  *'"tool_name":"PowerShell"'*"'"*|*'"tool_name": "PowerShell"'*"'"*|*"'"*'"tool_name":"PowerShell"'*|*"'"*'"tool_name": "PowerShell"'*)
+    guard powershell-quotes ;;
+esac
 case "$event" in
   *'"tool_name":"Bash"'*|*'"tool_name": "Bash"'*|*'"tool_name":"PowerShell"'*|*'"tool_name": "PowerShell"'*)
-    guard_err=$(printf '%s' "$event" | bash "$(dirname "${BASH_SOURCE[0]}")/foreground-guard.sh" 2>&1 >/dev/null)
-    if [ $? -eq 2 ]; then printf '%s\n' "$guard_err" >&2; exit 2; fi ;;
+    case "$event" in *[sS][lL][eE][eE][pP]*) guard poll-loop-guard ;; esac
+    guard foreground-guard ;;
 esac
 field transcript_path t || exit 0
 t="${t//\\\\//}"

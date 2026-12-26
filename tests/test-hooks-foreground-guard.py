@@ -73,40 +73,8 @@ def main():
     check('stamp-gate.sh refuses a foreground push through the guard, its reason on stderr',
           (r.returncode, 'run_in_background' in r.stderr), (2, True))
     shutil.rmtree(d, ignore_errors=True)
-    # Windows PowerShell 5.1 strips the double quotes inside a quoted argument to a native program (Gene, 10/24/26:
-    # "fix it so we do the right thing in the first place"): refused in PowerShell, background or not; Bash untouched.
-    filt = "gcloud logging read 'resource.type=\"cloud_run_job\" AND timestamp>=\"2026-10-24T06:40:00Z\"' --limit 60"
-    check('PowerShell: a native program handed a quoted argument with inner double quotes is refused',
-          [guard(filt, tool='PowerShell'), guard(filt, tool='PowerShell', run_in_background=True),
-           guard("gh run list --json databaseId --jq '.[] | \"\\(.databaseId)\"'", tool='PowerShell'),
-           guard("$x = 1; & git -c user.name=C commit -q -m @'\nSay \"hi\"\n'@", tool='PowerShell'),
-           guard("$j = gcloud logging read 'a=\"b\"' --format=json | ConvertFrom-Json", tool='PowerShell')], [2] * 5)
-    check('  the same in Bash, cmdlets, quotes without a double quote, and --% pass',
-          [guard(filt), guard("Select-String -Pattern 'a\"b' -Path x.txt", tool='PowerShell'),
-           guard("gcloud run jobs executions list --job smad-court-booking --format='table(name)'", tool='PowerShell'),
-           guard("git commit -q -m @'\nNo inner quotes here\n'@", tool='PowerShell'),
-           guard('gcloud logging read --% "a=\\"b\\""', tool='PowerShell')], [0] * 5)
-    # 1.44.0 (kit #198): a foreground poll loop is refused, naming the next card when the project gives one
-    loop = 'until [ -s /tmp/claude/x/tasks/b1.output ]; do sleep 3; done; tail -3 /tmp/claude/x/tasks/b1.output'
-    check('the positive case (kit #198): Black Widow\'s foreground poll loop on a task file is refused; the same in the '
-          'background, a loop that never sleeps and a plain sleep are allowed; a PowerShell Start-Sleep loop is refused',
-          [guard(loop), guard(loop, run_in_background=True), guard('while read f; do echo "$f"; done < list.txt'),
-           guard('sleep 5'), guard('while (-not (Test-Path x)) { Start-Sleep -Seconds 3 }', tool='PowerShell'),
-           guard('while true; do gh run view 1 --json status; sleep 10; done')],
-          [2, 0, 0, 0, 2, 2])
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('fg', os.path.join(HOOKS, 'foreground-guard.py'))
-    fg = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(fg)
-    ev = {'tool_name': 'Bash', 'tool_input': {'command': loop}, 'session_id': 's1'}
-    named = fg.reason(ev, ask=lambda e: {'ticket': '2653', 'title': 'Cut the App run', 'how': 'python scripts/tickets.py start 2653'})
-    none = fg.reason(ev, ask=lambda e: {})
-    broken = fg.reason(ev, ask=lambda e: 1 / 0)
-    check('  the reason names the next card and how to start it when the project gives one; none, or a failing ask, '
-          'leaves the refusal without it',
-          ('Your next card is #2653 Cut the App run: take it meanwhile (python scripts/tickets.py start 2653).' in named,
-           'next card' in none, 'next card' in broken, 'A wait is a watch' in none),
-          (True, False, False, True))
+    check('its other two rules are hooks of their own since 1.51.0 (kit #242): a poll loop and inner double quotes pass here',
+          [guard('until [ -s x ]; do sleep 3; done'), guard("gh run list --jq '.[] | \"x\"'", tool='PowerShell')], [0, 0])
     print(f'\n{len(failures)} failure(s)')
     return 1 if failures else 0
 
