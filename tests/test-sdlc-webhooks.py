@@ -108,6 +108,13 @@ check("  an investigation's own output, a filed work ticket, another action",
       (('ignored', "ignored: #9 is an investigation's own output"), ('ignored', "ignored: #9 is an investigation's own output"),
        ('ignored', 'ignored: #9 is a filed work ticket, not an alert'), ('ignored', 'ignored: an issues labeled')))
 
+SEEN = 'It broke.\n\n<!-- sentry-issue: 42 -->\n'
+check('  a triaged alert reopened is an alert again, whatever area triage gave it (0.81.0)',
+      iroute(issue('reopened', ('bug', 'area:Product'), body=SEEN)), ('alert', ''))
+check('  a work ticket reopened, one that only quotes a mark, and an alert\'s mark on a ticket being opened stay ignored',
+      [iroute(issue(a, ('area:Pipeline',), body=b))[0] for a, b in
+       (('reopened', 'a plan'), ('reopened', 'quoting <!-- sentry-issue: 42 --> here'), ('opened', SEEN))], ['ignored'] * 3)
+
 print('a dock push')
 push = {'after': 'a' * 40, 'before': ' b ', 'forced': 1, 'pusher': {'name': 'ann'},
         'commits': [{'message': 'one\n\nTicket: #12, #14'}, {'message': 'two\n\nTicket: #12'}, {'message': 'Ticket: none (notes #3)'}]}

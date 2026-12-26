@@ -435,6 +435,19 @@ def test_an_alert_issue_is_placed_in_the_backlog_with_its_key():
     assert M.place_alert(11, 'Ada', 'tok', opener=past) == '#11 not found; not on the board'
 
 
+def test_a_reopened_alerts_card_leaves_the_ship_column_for_the_backlog():
+    """A card where a closed ticket belongs comes back with its Light cleared; one being built or ready stays (0.81.0)."""
+    for col in ('Ship', 'Wrecked', 'Orders'):
+        opener = Opener(issue_answers({'IT_7': node(7, col=col, light='Shipped')}, {7: {'id': 'I_7'}}))
+        line = M.place_alert(7, 'Ada', 'tok', opener=opener, key='sentry:42')
+        assert line == f'#7 on the board: Backlog, back from {col}, Defect, Owner Ada, Alert key sentry:42'
+        got = aliases(opener)
+        assert got['F_status'] == {'singleSelectOptionId': 'o_backlog'} and got['F_owner'] == {'singleSelectOptionId': 'p_ada'}
+        assert 'F_light' in got and not got['F_light']
+    ready = Opener(issue_answers({'IT_7': node(7, col='Ready')}, {7: {'id': 'I_7'}}))
+    assert M.place_alert(7, 'Ada', 'tok', opener=ready) == '#7 already in Ready; left there'
+
+
 # ------------------------------------------------------------------ a closed ticket's card
 def test_a_closed_tickets_card_is_read_archived_restored_and_shipped():
     """closed_card reads one issue and its card; to_unplanned, restore and to_shipped each write once."""

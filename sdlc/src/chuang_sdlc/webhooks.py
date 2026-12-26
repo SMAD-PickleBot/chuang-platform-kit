@@ -75,7 +75,9 @@ def issue_route(payload: dict, skip_titles=(), feedback_mark=None, feedback_labe
     (its label, or a body `feedback_mark` matches, since the label may arrive a second later), `alert` for any other
     issue opened or reopened, `ignored` with the line for any other action, an investigation's own output (the
     `machine_label`, or a title opening with one of `skip_titles`), or a work ticket a session filed (an `area_prefix`
-    label set at opening)."""
+    label set at opening). A reopened issue whose body carries an alert filer's mark (moves.alert_key) is an alert
+    whatever its labels: triage gives an alert's ticket its area (0.81.0, SMADPickleBot #3431)."""
+    from .moves import alert_key
     action = payload.get('action') or 'event'
     issue = payload.get('issue') or {}
     number = issue.get('number')
@@ -91,7 +93,8 @@ def issue_route(payload: dict, skip_titles=(), feedback_mark=None, feedback_labe
         return dict(out, line=f'ignored: #{number} is an investigation\'s own output')
     if feedback_label in labels or (feedback_mark is not None and feedback_mark.search(out['body'])):
         return dict(out, route='feedback')
-    if any(label.startswith(area_prefix) for label in labels):
+    came_back = action == 'reopened' and alert_key(out['body'])
+    if any(label.startswith(area_prefix) for label in labels) and not came_back:
         return dict(out, line=f'ignored: #{number} is a filed work ticket, not an alert')
     return dict(out, route='alert')
 

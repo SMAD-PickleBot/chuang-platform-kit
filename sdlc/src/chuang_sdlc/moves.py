@@ -797,21 +797,24 @@ def alert_key(body: str) -> str:
 def place_alert(number: int, owner: str, token: str, cfg: dict = None, opener=None, read=None, key: str = '') -> str:
     """An alert issue on the board the moment it is filed: added to the Project in the backlog column, its Kind the
     host's `alert_kind` (when it named one), its investigator as Owner, no Priority and no Light, and its Alert key
-    (alert_key of its body) when it has one and the board has the field. A card already past the backlog (a reopened
-    issue) is left where it is. The words for the caller's line; RuntimeError with GitHub's refusal."""
+    (alert_key of its body) when it has one and the board has the field. A reopened issue's card in a column a closed
+    ticket belongs in (is_finished) comes back to the backlog, its Light cleared, or an open error reads as shipped
+    (0.81.0, SMADPickleBot #3431); a card anywhere else past the backlog is left where it is. The words for the
+    caller's line; RuntimeError with GitHub's refusal."""
     cfg = cfg or board()
     item = item_for(number, token, cfg, opener)
     if not item:
         return f'#{number} not found; not on the board'
     col, backlog = column_now((read or read_item)(item, token, opener), cfg), stage('backlog', cfg)
-    if col and col != backlog:
+    came_back = bool(col) and is_finished(col, cfg)
+    if col and col != backlog and not came_back:
         return f'#{number} already in {col}; left there'
     kind = _SET['alert_kind']
     keyed = {ALERT_KEY_FIELD: key} if key and ALERT_KEY_FIELD in cfg.get('fields', {}) else {}
     set_fields(item, {**({STATUS_FIELD: backlog} if col != backlog else {}), **({KIND_FIELD: kind} if kind else {}),
-                      OWNER_FIELD: owner, **keyed}, token, cfg, opener)
-    return (f'#{number} on the board: {backlog}, ' + (f'{kind}, ' if kind else '') + f'Owner {owner}'
-            + (f', Alert key {key}' if keyed else ''))
+                      **({LIGHT_FIELD: ''} if came_back else {}), OWNER_FIELD: owner, **keyed}, token, cfg, opener)
+    return (f'#{number} on the board: {backlog}, ' + (f'back from {col}, ' if came_back else '')
+            + (f'{kind}, ' if kind else '') + f'Owner {owner}' + (f', Alert key {key}' if keyed else ''))
 
 
 # ------------------------------------------------------------------ a closed ticket's card

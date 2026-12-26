@@ -3,6 +3,16 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.81.0 - 2026-12-26 PT
+
+No host call site has to change. **An error that comes back after its ticket closed is told, and its card leaves the
+ship column** (SMADPickleBot #3431). Four of SMADPickleBot's Sentry tickets were reopened between 12/5/26 and 12/14/26,
+nobody was told, and their cards stayed in Ship as if shipped. `webhooks.issue_route` read the `area:` label triage had
+given them as "a filed work ticket"; a reopened issue whose body carries an alert filer's mark (`moves.alert_key`) is
+now an alert whatever its labels. `moves.place_alert` left any card past the backlog where it was; one in a column a
+closed ticket belongs in (`is_finished`) now goes back to the backlog with its Light cleared and its investigator as
+Owner, and its line says `back from <column>`. A card being built or on the dock stays.
+
 ## 0.80.3 - 2026-12-22 PT
 
 Additive; no host call site has to change. **`Scrum: blocked by owner/name#N` waits on that repository's ticket**
