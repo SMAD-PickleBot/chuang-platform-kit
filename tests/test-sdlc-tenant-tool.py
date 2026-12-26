@@ -10,12 +10,13 @@ WARNING and never a failure; an unknown command is the usage and 2.
 Run:  python tests/test-sdlc-tenant-tool.py      (prints PASS/FAIL per case and `N failure(s)`)
 """
 import os
-import subprocess
 import sys
 import tempfile
 import traceback
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import bounded
+
+ROOT =os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.path.insert(0, os.path.join(ROOT, 'src'))
 sys.path.insert(0, os.path.join(ROOT, 'sdlc', 'src'))
 
@@ -141,7 +142,7 @@ def _staged(files, before=None):
     root = tempfile.mkdtemp()
 
     def git(*a):
-        subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', *a], cwd=root, check=True, capture_output=True)
+        bounded.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', *a], cwd=root, check=True, capture_output=True, timeout=30)
 
     def write(tree):
         for path, text in tree.items():
