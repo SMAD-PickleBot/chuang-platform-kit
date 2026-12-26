@@ -91,10 +91,11 @@ def touched(lines, session_id: str, ticket: str, since: float) -> bool:
     return False
 
 
-# A reply's stamp and the tickets it names: "11/20/26 3:07 AM PT · ticket: #1929" or "ticket: #857, #858" (the shape
-# stamp-gate.sh requires; "ticket: none" names none).
+# A reply's stamp and the tickets it names, each a link, "[OWNER/REPO#1929](https://github.com/OWNER/REPO/issues/1929)"
+# (the shape stamp-gate.sh requires since 1.53.0), or a bare "#1929", as a transcript from before it has; "ticket: none"
+# names none.
 STAMP = re.compile(r'^\s*(?:\*\*)?\d{1,2}/\d{1,2}/\d{2,4}\s+\d{1,2}:\d{2}\s?[AaPp][Mm][^A-Za-z0-9#]*(?:PT)?[^A-Za-z0-9#]*'
-                   r'ticket:\s*(none\b|(?:#\d+\s*,?\s*)+)', re.I)
+                   r'ticket:\s*(none\b|(?:(?:\[[^\]\s]*#\d+\]\([^)\s]*\)|#\d+)\s*,?\s*)+)', re.I)
 
 
 def _instant(stamp) -> float:
@@ -131,7 +132,7 @@ def worked(transcript: str, ticket: str, since: float, size: int = 2_000_000) ->
             if block.get('type') == 'text':
                 m = STAMP.match(block.get('text') or '')
                 if m:   # only a stamped text changes what the calls after it are charged to
-                    named = str(ticket) in re.findall(r'\d+', m.group(1))
+                    named = str(ticket) in re.findall(r'#(\d+)', m.group(1))
             elif block.get('type') == 'tool_use' and named:
                 return True
     return False
@@ -199,7 +200,7 @@ def record_hold(session_id: str, now: float, folder: str = None, log: str = None
     left = HOLDS - held - 1
     return {'decision': 'block',
             'reason': f"Your project handed you ticket #{ticket} to do now, and this turn made no tool call on it. Start it "
-                      f"in this turn: write a line stamped \"ticket: #{ticket}\" and make its first tool call (reading "
+                      f"in this turn: write a line whose stamp names #{ticket} by its full link and make its first tool call (reading "
                       f"its body counts), then build it. If another of your own queued cards is truly next, start that "
                       f"one with your project's ticket tool instead. A note on the card is not a start, and a full "
                       f"context, a ship or a reply you are waiting for is no reason to stop. A turn that reads a "
@@ -304,7 +305,7 @@ def idle_hold(session_id: str, now: float, folder: str = None, log: str = None, 
     how = re.sub(r'\s+', ' ', str(got.get('how') or '')).strip()[:200]
     return {'decision': 'block',
             'reason': f"You have work you can do now: #{ticket}{' ' + title if title else ''}. Do not end this turn idle: "
-                      f"write a line stamped \"ticket: #{ticket}\" and start it or carry on with it"
+                      f"write a line whose stamp names #{ticket} by its full link and start it or carry on with it"
                       + (f" ({how})" if how else '') + ". A full context, a ship, a warm, a run or a reply you are "
                       "waiting for is no reason to stop: compaction is automatic, the plan is the ticket's body, and "
                       "the pipeline watches the rest. A note on a card is not work. If a card truly waits on a person "

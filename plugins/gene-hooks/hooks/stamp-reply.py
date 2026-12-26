@@ -6,7 +6,7 @@ A hook cannot edit what a session wrote; it can only stop the turn from ending. 
 does not start with `mm/dd/yy h:mm AM|PM` (`10/17/26 5:21 AM PT`, the form since 10/17/26, required since 1.2.0;
 the clock hook hands every prompt and tool result the date and the time), or end with it, this answers
 {"decision": "block"} with the clock now, and the session adds one stamped line. Since 1.13.0 both stamps also name the
-ticket the turn works on (`· ticket: #N`, or `ticket: none`; SMADPickleBot #671). Only the final message of a
+ticket the turn works on, by its full linked name (TICKET_LINK), or `ticket: none`. Only the final message of a
 turn is checked: the one Gene reads on his phone when the turn ends, and the one replies to a background
 agent or a peer message used to miss (no prompt fires there).
 
@@ -27,12 +27,16 @@ DATE_TIME = r'\d{1,2}/\d{1,2}/\d{2,4}\s+\d{1,2}:\d{2}\s?(AM|PM|am|pm)\b'
 STAMP = re.compile(r'^\s*(\*\*)?' + DATE_TIME)
 END_STAMP = re.compile(r'(?<![\d/])' + DATE_TIME)
 # The ticket the turn works on, after the stamp's PT on the same line (1.13.0; Gene, 10/31/26 11:45 AM PT: "aside from
-# the time stamp, also write the ticket # you're working on - if none, then say ticket: none"): `10/31/26 11:45 AM PT ·
-# ticket: #667` opening and closing, several as `ticket: #669, #244`. Any separator but a letter or a digit.
-TICKET = r'\s*(?:PT\b)?[^\w#\n]*(?i:ticket):\s*(?:(?i:none)\b|#\d+)'
+# the time stamp, also write the ticket # you're working on - if none, then say ticket: none"), opening and closing. Any
+# separator but a letter or a digit. Since 1.53.0 by its full name as a link, never a bare #N (chuang-platform-kit-tickets
+# #244; Gene, 12/25/26 11:24 PM PT: "be consistent, always write out the fully qualified ticket name and link"): the name
+# and the address say the same repository and number, and several are separated by commas (in_full).
+TICKET = r'\s*(?:PT\b)?[^\w#\n]*(?i:ticket):\s*(?P<named>[^\n]*)'
 STAMP_TICKET = re.compile(r'^\s*(\*\*)?' + DATE_TIME + TICKET)
 END_TICKET = re.compile(r'(?<![\d/])' + DATE_TIME + TICKET)
-TICKET_FORM = 'mm/dd/yy h:mm AM PT · ticket: #N'
+LINKED = re.compile(r'\[([\w.-]+/[\w.-]+)#(\d+)\]\(https://github\.com/\1/(?:issues|pull)/\2\)')
+TICKET_LINK = '[OWNER/REPO#N](https://github.com/OWNER/REPO/issues/N)'
+TICKET_FORM = f'mm/dd/yy h:mm AM PT · ticket: {TICKET_LINK}'
 TAIL = 256 * 1024
 
 
@@ -95,7 +99,7 @@ def decide(event, read_tail, now=None):
             had = f'{given.month}/{given.day}/{given:%y} ' + given.strftime('%I:%M %p').lstrip('0')
             return {'decision': 'block',
                     'reason': f'Your reply is stamped {wrong[0]} but the latest clock reading you had was {had}. Send one '
-                              f'short line, "— {stamp} PT · ticket: #N", saying the reply above is complete and what its '
+                              f'short line, "— {stamp} PT · ticket: {TICKET_LINK}", saying the reply above is complete and what its '
                               f'stamp should have been (do not repeat it). A stamp is copied from the latest "Pacific '
                               f'clock:" hook line exactly, never estimated, not by a minute (Gene, 12/24/26: "Time stamp '
                               f'is THE MOST IMPORTANT THING in software development").'}
@@ -104,23 +108,25 @@ def decide(event, read_tail, now=None):
             missing = [where for where, ok in zip(('opening', 'closing'), names_ticket(reply)) if not ok]
             if missing:
                 return {'decision': 'block',
-                        'reason': f'Your reply\'s {" and ".join(missing)} stamp names no ticket. Send one short line, '
-                                  f'"— {stamp} PT · ticket: #N" (the ticket this turn works on, several as "#N, #M", or '
-                                  f'"ticket: none" when no ticket owns it), saying the reply above is complete (do not '
-                                  f'repeat it). Every stamp, opening and closing, is "{TICKET_FORM}" (Gene, 10/31/26: '
-                                  f'"also write the ticket # you\'re working on - if none, then say ticket: none").'}
+                        'reason': f'Your reply\'s {" and ".join(missing)} stamp names no ticket in full. Send one short line, '
+                                  f'"— {stamp} PT · ticket: {TICKET_LINK}" (the ticket this turn works on, OWNER/REPO the '
+                                  f'repository the ticket itself is in; several separated by commas; or "ticket: none" '
+                                  f'when no ticket owns it), saying the reply above is complete (do not '
+                                  f'repeat it). Every stamp, opening and closing, is "{TICKET_FORM}", never a bare #N '
+                                  f'(Gene, 12/25/26: "be consistent, always write out the fully qualified ticket name and '
+                                  f'link").'}
             return (evidence(reply, lines, event.get('cwd'))
                     or do_now(event))
         return {'decision': 'block',
                 'reason': f'Your reply\'s stamp is {abs(off)} minute(s) {"ahead of" if off > 0 else "behind"} the clock: it is '
-                          f'{stamp} PT now. Send one short line, "— {stamp} PT · ticket: #N", saying the reply above is '
+                          f'{stamp} PT now. Send one short line, "— {stamp} PT · ticket: {TICKET_LINK}", saying the reply above is '
                           f'complete (do not repeat it). A stamp is copied from the latest "Pacific clock:" hook line, never '
                           f'advanced or carried by felt time (Gene, 10/20/26: "Your time stamp is drifting badly from my iOS '
                           f'time").'}
     where = 'open' if not opens else 'close'
     return {'decision': 'block',
             'reason': f'Your reply did not {where} with the Pacific clock stamp. Send one short line, "— {stamp} PT · '
-                      f'ticket: #N", saying the reply above is complete (do not repeat it). Every final reply opens with '
+                      f'ticket: {TICKET_LINK}", saying the reply above is complete (do not repeat it). Every final reply opens with '
                       f'the stamp, the date and the time, and closes with "— {TICKET_FORM}" on its last line (Gene, '
                       f'10/14/26: on the phone a long reply opens scrolled to its end, so the opening stamp is off screen; '
                       f'10/17/26: the date too; 10/31/26: the ticket too, or "ticket: none").'}
@@ -248,12 +254,28 @@ def clock_given(lines):
     return given
 
 
+def in_full(named: str) -> bool:
+    """Whether the words after a stamp's `ticket:` are `none`, or one or more full links (LINKED) separated by commas
+    with no bare #N among them. stamp-gate.sh's awk (tickets()) applies the same rule to every other message."""
+    if re.match(r'none\b', named, re.I):
+        return True
+    m = LINKED.match(named)
+    while m:
+        named = named[m.end():]
+        if not re.match(r'\s*,\s*[\[#]', named):
+            return True
+        named = named.lstrip(' \t,')
+        m = LINKED.match(named)
+    return False
+
+
 def names_ticket(reply: str) -> tuple:
     """(opening, closing): whether the reply's opening stamp and its last line's stamp each name the ticket the turn
-    works on (`· ticket: #N`, `· ticket: #N, #M` or `· ticket: none`; 1.13.0, SMADPickleBot #671). The hook checks that a
-    ticket is named, never that it is the right one."""
+    works on, in full (in_full), or say `ticket: none`. The hook checks that a ticket is named, never that it is the
+    right one."""
     lines = [ln for ln in reply.strip().splitlines() if ln.strip()]
-    return bool(STAMP_TICKET.match(reply)), bool(lines) and bool(END_TICKET.search(lines[-1]))
+    first, last = STAMP_TICKET.match(reply), END_TICKET.search(lines[-1]) if lines else None
+    return bool(first) and in_full(first['named']), bool(last) and in_full(last['named'])
 
 
 def ends_stamped(reply: str) -> bool:

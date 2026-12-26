@@ -55,7 +55,20 @@ def clock(stamp):
                                       'hookName': 'PostToolUse:Bash'}, 'type': 'attachment', 'uuid': f'u-{next(_ids)}'}, separators=(',', ':'))
 
 
+def link(n, repo='o/r'):
+    return f'[{repo}#{n}](https://github.com/{repo}/issues/{n})'
+
+
+def full(t):
+    """`t` with its stamp's short "ticket: #7, #8" written out as links, the one form the gate takes (#244)."""
+    return re.sub(r'(?i)(?<=ticket: )#\d+(?:, #\d+)*', lambda m: ', '.join(link(n) for n in re.findall(r'\d+', m.group(0))), t, count=1)
+
+
 def text(t):
+    return exact(full(t))
+
+
+def exact(t):
     return line('assistant', [{'type': 'text', 'text': t}])
 
 
@@ -104,12 +117,32 @@ def gate(lines, extra=None):
     return Session().gate(lines, extra)
 
 
+def in_full():
+    """chuang-platform-kit-tickets #244 (Gene, 12/25/26 11:24 PM PT: "always write out the fully qualified ticket name and link")."""
+    at = '12/25/26 11:22 PM PT · ticket: '
+    gene = '[SMAD-PickleBot/SMADPickleBot#3415](https://github.com/SMAD-PickleBot/SMADPickleBot/issues/3415):'
+    s = Session()
+    good = [at + gene, at + f'{link(1)}, {link(2, "a-b/c.d")}: both, not #3', '**' + at + link(4) + '** next', at + 'none: a question',
+            at + '[o/r#5](https://github.com/o/r/pull/5) reviewing', at + ', '.join(link(n, 'SMAD-PickleBot/chuang-platform-kit-tickets') for n in (6, 7, 8))]
+    check("#244: the positive case, Gene's own example passes, and so do several, bold, none and a pull request, logged by number",
+          ([s.gate([prompt(), exact(t), tool_use()])[0] for t in good], [a[1] for a in s.activity()]),
+          ([0] * 6, ['3415', '1,2', '4', 'none', '5', '6,7,8']))
+    s = Session()
+    bad = ['#3414:', f'{link(1)}, #2', 'o/r#5 next', '[o/r#5]: next', '[#5](https://github.com/o/r/issues/5)', '[o/r#5](https://github.com/o/r/issues/6)',
+           '[o/r#5](https://github.com/o/x/issues/5)', '[o/r#5](https://example.com/o/r/issues/5)']
+    got = [s.gate([prompt(), exact(at + t), tool_use()]) for t in bad]
+    check('  a bare number, alone or beside a link, a name with no link, and a link to another ticket are each refused, giving the form in ASCII',
+          ([c for c, _ in got], {('Name the ticket in full' in e, 'ticket: [OWNER/REPO#N](https://github.com/OWNER/REPO/issues/N)' in e,
+                                  all(ord(c) < 128 for c in e)) for _, e in got}, s.activity()), ([2] * 8, {(True, True, True)}, []))
+
+
 def main():
+    in_full()
     check('a stamped line before the call passes', gate([prompt(), text('10/17/26 12:45 AM PT · ticket: #671 Checking the deploy now:'), tool_use()])[0], 0)
     code, err = gate([prompt(), text('Checking the deploy now:'), tool_use()])
     # 1.13.1: the refusal is ASCII, the separator named as "the middle dot (U+00B7)": a session reading the hook's bytes under
     # a non-UTF-8 code page (GBK read C2 B7 as 路) copied the mangled dot into every stamp (Gene, 11/2/26 12:41 PM PT).
-    check('an unstamped line is refused (exit 2) with the clock to copy, in ASCII', (code, 'Stamp first' in err, ' PT", the middle dot (U+00B7) and "ticket: #N"' in err,
+    check('an unstamped line is refused (exit 2) with the clock to copy, in ASCII', (code, 'Stamp first' in err, ' PT", the middle dot (U+00B7) and "ticket: [OWNER/REPO#N](' in err,
                                                                                     all(ord(c) < 128 for c in err)), (2, True, True, True))
     check('  bold and leading blank lines still count as a stamp', gate([prompt(), text('\n\n**10/17/26 9:05 PM PT · ticket: #671** next:'), tool_use()])[0], 0)
     check('  a lowercase am/pm counts', gate([prompt(), text('10/17/26 9:05 pm PT · ticket: none: next'), tool_use()])[0], 0)
@@ -124,7 +157,7 @@ def main():
     # 1.13.0 (SMADPickleBot #671; Gene, 10/31/26 11:45 AM PT: "also write the ticket # you're working on - if none, then
     # say ticket: none"): the stamp's line names the ticket.
     def raw(t):   # Claude Code writes its transcript with the middle dot as itself, json.dumps as ·: both count
-        return json.dumps({'type': 'assistant', 'uuid': f'u-{next(_ids)}', 'message': {'content': [{'type': 'text', 'text': t}]}},
+        return json.dumps({'type': 'assistant', 'uuid': f'u-{next(_ids)}', 'message': {'content': [{'type': 'text', 'text': full(t)}]}},
                           separators=(',', ':'), ensure_ascii=False)
     check('#671: a stamp naming its ticket passes, one, several or none, the dot written raw or escaped',
           [gate([prompt(), line, tool_use()])[0] for line in (
@@ -146,7 +179,7 @@ def main():
           ([(s.sid, '858'), (s.sid, '857,858'), (s.sid, 'none'), (s.sid, '12')], True))
     code, err = gate([prompt(), text('10/31/26 11:45 AM PT: next'), tool_use()])
     check('  a stamp with no ticket is refused, naming the form with the clock',
-          (code, 'Name the ticket' in err, bool(re.search(r'starts "\d{1,2}/\d{1,2}/\d{2} \d{1,2}:\d{2} [AP]M PT", the middle dot \(U\+00B7\) and "ticket: #N"', err)),
+          (code, 'Name the ticket' in err, bool(re.search(r'starts "\d{1,2}/\d{1,2}/\d{2} \d{1,2}:\d{2} [AP]M PT", the middle dot \(U\+00B7\) and "ticket: \[OWNER/REPO#N\]\(', err)),
            all(ord(c) < 128 for c in err)),
           (2, True, True, True))
     check('  the ticket is on the stamp\'s own line, and is a number or none',

@@ -157,6 +157,10 @@ check('  a call under another ticket, a stamped call from before the record, and
 check('  a later unstamped line changes nothing: the call after it is still charged to the last stamp',
       held_with([entry(200, 'text', NEW), entry(202, 'text', 'Running the suite.'), entry(205, 'tool')], STALE_LOG), None)
 check('  one stamp naming two tickets counts for each', held_with([entry(200, 'text', '11/19/26 6:02 PM PT · ticket: #1868, #1883: both.'), entry(205, 'tool')]), None)
+LINK = '[o/r#{0}](https://github.com/o/r/issues/{0})'
+check('  the full linked name (kit-tickets #244), alone or second of two, counts; a link to another ticket does not',
+      [held_with([entry(200, 'text', f'12/25/26 11:22 PM PT · ticket: {t}: go'), entry(205, 'tool')])
+       for t in (LINK.format(1883), LINK.format(1868) + ', ' + LINK.format(1883), LINK.format(1868))], [None, None, 'block'])
 check('  an unreadable or missing transcript is no tool call, and never an error',
       [G.worked('', '1883', T0), G.worked(os.path.join(tempfile.gettempdir(), 'no-such-transcript.jsonl'), '1883', T0),
        held_with(['{not json', 'null', '[]'], STALE_LOG)], [False, False, 'block'])

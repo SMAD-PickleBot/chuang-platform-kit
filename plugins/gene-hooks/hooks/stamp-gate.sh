@@ -3,7 +3,9 @@
 # after an unstamped line is refused until the session writes a stamped one (Gene, 10/14/26 12:36 AM PT, after the
 # one-line updates between tool calls kept arriving on his phone with no time: "enforce the PT stamp on EVERY
 # message"). stamp-reply (Stop) covers a turn's last reply. Since 1.13.0 the stamp's line also names the ticket the turn
-# works on, "· ticket: #N" or "ticket: none" (SMADPickleBot #671; Gene, 10/31/26 11:45 AM PT).
+# works on, or "ticket: none" (SMADPickleBot #671; Gene, 10/31/26 11:45 AM PT); since 1.53.0 by its full name as a link,
+# "· ticket: [OWNER/REPO#N](https://github.com/OWNER/REPO/issues/N)", never a bare "#N" (chuang-platform-kit-tickets #244;
+# Gene, 12/25/26 11:24 PM PT: "be consistent, always write out the fully qualified ticket name and link").
 #
 # Which line it checks (fixed 10/14/26 1:20 AM PT; a session found the first cut never blocked):
 # the transcript is written as each block finishes, and the text just written before a tool call is often not on disk
@@ -116,6 +118,22 @@ judge() { tail -c 262144 "$t" | awk -v nm="$nm" -v nd="$nd" -v ny="$ny" -v nh="$
     h = p[4] % 12; if (toupper(substr(st, length(st) - 1)) == "PM") h += 12
     return mins(p[3] + 0, p[1] + 0, p[2] + 0, h, p[5] + 0)
   }
+  function tickets(r,   out, one, h, b, repo, n, url) {
+    # The tickets after "ticket:" (1.53.0): "858" or "857,858" from [OWNER/REPO#858](https://github.com/OWNER/REPO/issues/858),
+    # the label and the address naming the same one; "none"; "" for a bare #N, alone or in the list, or a link that differs.
+    sub(/^[ \t]+/, "", r)
+    if (tolower(substr(r, 1, 4)) == "none") return "none"
+    out = ""
+    while (match(r, /^\[[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9]+\]\([^ )"\\]+\)/)) {
+      one = substr(r, 2, RLENGTH - 2); r = substr(r, RLENGTH + 1)
+      h = index(one, "#"); b = index(one, "]"); repo = substr(one, 1, h - 1); n = substr(one, h + 1, b - h - 1); url = substr(one, b + 2)
+      if (url != "https://github.com/" repo "/issues/" n && url != "https://github.com/" repo "/pull/" n) return ""
+      out = out (out == "" ? "" : ",") n
+      if (r !~ /^[ \t]*,[ \t]*[\[#]/) return out
+      sub(/^[ \t]*,[ \t]*/, "", r)
+    }
+    return ""
+  }
   function reading(st,   v) { v = stampmins(st); if (v > newest) { newest = v; newestst = st } }
   /"type":"attachment"/ {
     if ($0 ~ /"type":"hook_(additional_context|success)"/ && match($0, /Pacific clock: [A-Z][a-z][a-z] [0-9]+\/[0-9]+\/[0-9]+ [0-9]+:[0-9]+ [AP]M/)) reading(substr($0, RSTART + 19, RLENGTH - 19))
@@ -132,7 +150,7 @@ judge() { tail -c 262144 "$t" | awk -v nm="$nm" -v nd="$nd" -v ny="$ny" -v nh="$
     # {"type":"text","text":"x"} of its own (a document write) read as a message with no stamp, eight calls in a row
     # on 11/25/26. A quote inside a message is escaped, so this marker is always the call itself.
     if ((i = index(s, "\"type\":\"tool_use\"")) > 0) s = substr(s, 1, i)
-    while ((i = index(s, "\"type\":\"text\",\"text\":\"")) > 0) { s = substr(s, i + 22); last = substr(s, 1, 200); found = 1 }
+    while ((i = index(s, "\"type\":\"text\",\"text\":\"")) > 0) { s = substr(s, i + 22); last = substr(s, 1, 1200); found = 1 }
     if (found) { had = newest; hadst = newestst; id = ""; if (match($0, /"uuid":"[^"]*"/)) id = substr($0, RSTART + 8, RLENGTH - 9) }
   }
   END {
@@ -144,16 +162,14 @@ judge() { tail -c 262144 "$t" | awk -v nm="$nm" -v nd="$nd" -v ny="$ny" -v nh="$
     if (had > 0) { if (stampmins(st) != had) { print "differs " id " " st "|" hadst; exit } }
     else if (nh != "" && stampmins(st) > mins(ny + 0, nm + 0, nd + 0, nh + 0, nmin + 0) + 1) { print "ahead " id " " st; exit }
     # The ticket the turn works on, after the stamp on its own line (1.13.0, SMADPickleBot #671; Gene, 10/31/26: "also
-    # write the ticket # you are working on - if none, then say ticket: none"): "PT · ticket: #N" or "ticket: none". Any
-    # separator but a letter, a digit or a backslash (the JSON "\n" ends the line); a "·" escape counts as one.
-    if (substr(last, sl + 1) !~ /^[ \t]*(PT)?([^A-Za-z0-9#\\]|\\u[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F])*[Tt][Ii][Cc][Kk][Ee][Tt]:[ \t]*([Nn][Oo][Nn][Ee]|#[0-9])/) { print "noticket " id; exit }
-    # The tickets it names, "858" or "857,858", "none" for ticket: none (1.14.0, SMADPickleBot #858): the activity line.
-    r = substr(last, sl + 1); r = substr(r, index(tolower(r), "ticket:") + 7); tk = ""
-    if (match(r, /^[ \t]*#[0-9]+([ \t]*,[ \t]*#[0-9]+)*/)) {
-      r = substr(r, 1, RLENGTH)
-      while (match(r, /#[0-9]+/)) { tk = tk (tk == "" ? "" : ",") substr(r, RSTART + 1, RLENGTH - 1); r = substr(r, RSTART + RLENGTH) }
-    }
-    print "ok " (tk == "" ? "none" : tk)
+    # write the ticket # you are working on - if none, then say ticket: none"). Any separator but a letter, a digit or a
+    # backslash (the JSON "\n" ends the line); a "·" escape counts as one. "nolink": a ticket not written in full.
+    r = substr(last, sl + 1)
+    if (r !~ /^[ \t]*(PT)?([^A-Za-z0-9#\\]|\\u[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F])*[Tt][Ii][Cc][Kk][Ee][Tt]:[ \t]*([Nn][Oo][Nn][Ee]|#[0-9]|\[|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9])/) { print "noticket " id; exit }
+    # The tickets it names, their numbers alone (1.14.0, SMADPickleBot #858): the activity line.
+    tk = tickets(substr(r, index(tolower(r), "ticket:") + 7))
+    if (tk == "") { print "nolink " id; exit }
+    print "ok " tk
   }'; }
 # The activity line (1.14.0, SMADPickleBot #858; Gene, 11/3/26 5:53 AM PT: a ticket's actual is the time its session
 # worked on it, measured "async via event bus so all this loe calculation doesn't actually impact prompt answer or
@@ -234,17 +250,22 @@ fi
 # pacific-clock.sh's way: a bash builtin with the US DST rule string (msys has no zone database).
 clock=$(TZ='PST8PDT,M3.2.0,M11.1.0' printf '%(%m/%d/%y %I:%M %p)T' -1 2>/dev/null)
 clock="${clock/ 0/ }"
+form='ticket: [OWNER/REPO#N](https://github.com/OWNER/REPO/issues/N)'
+if [ "$kind" = nolink ]; then
+  printf 'Name the ticket in full: your last message'"'"'s stamp gives a ticket without its full name and link. Write one line that starts "%s PT", the middle dot (U+00B7) and "%s", OWNER/REPO being the repository the ticket itself is in (its board'"'"'s, not always the checkout'"'"'s) and the same in the name and the link; several separated by commas; "ticket: none" when no ticket owns the turn. Then make the call again. (gene-hooks stamp-gate.sh; Gene 12/25/26: "be consistent, always write out the fully qualified ticket name and link".)\n' "${clock:-<the PT clock>}" "$form" >&2
+  exit 2
+fi
 if [ "$kind" = differs ]; then
-  printf 'Stamp not copied: your last message says "%s" but the latest clock reading you had was "%s". A stamp is copied from that line exactly, never estimated, not by a minute. Write one line that starts "%s PT", the middle dot (U+00B7) and "ticket: #N", then make the call again. (gene-hooks stamp-gate.sh; Gene 12/24/26: "Time stamp is THE MOST IMPORTANT THING in software development".)\n' "${stamped%%|*}" "${stamped#*|}" "${clock:-<the PT clock>}" >&2
+  printf 'Stamp not copied: your last message says "%s" but the latest clock reading you had was "%s". A stamp is copied from that line exactly, never estimated, not by a minute. Write one line that starts "%s PT", the middle dot (U+00B7) and "%s", then make the call again. (gene-hooks stamp-gate.sh; Gene 12/24/26: "Time stamp is THE MOST IMPORTANT THING in software development".)\n' "${stamped%%|*}" "${stamped#*|}" "${clock:-<the PT clock>}" "$form" >&2
   exit 2
 fi
 if [ "$kind" = ahead ]; then
-  printf 'Stamp ahead of the clock: your last message says "%s" but it is %s PT now (no clock line was found before it, so it was held to the time now). A stamp is copied from the latest "Pacific clock:" hook line, never advanced by felt time. Write one line that starts "%s PT", the middle dot (U+00B7) and "ticket: #N", then make the call again. (gene-hooks stamp-gate.sh; Gene 10/20/26: "Your time stamp is drifting badly from my iOS time".)\n' "$stamped" "${clock:-<the PT clock>}" "${clock:-<the PT clock>}" >&2
+  printf 'Stamp ahead of the clock: your last message says "%s" but it is %s PT now (no clock line was found before it, so it was held to the time now). A stamp is copied from the latest "Pacific clock:" hook line, never advanced by felt time. Write one line that starts "%s PT", the middle dot (U+00B7) and "%s", then make the call again. (gene-hooks stamp-gate.sh; Gene 10/20/26: "Your time stamp is drifting badly from my iOS time".)\n' "$stamped" "${clock:-<the PT clock>}" "${clock:-<the PT clock>}" "$form" >&2
   exit 2
 fi
 if [ "$kind" = noticket ]; then
-  printf 'Name the ticket: your last message'"'"'s stamp names no ticket. Write one line that starts "%s PT", the middle dot (U+00B7) and "ticket: #N" (the ticket this turn works on, several as "#N, #M", or "ticket: none" when no ticket owns it), then make the call again. (gene-hooks stamp-gate.sh; Gene 10/31/26: "also write the ticket # you'"'"'re working on - if none, then say ticket: none".)\n' "${clock:-<the PT clock>}" >&2
+  printf 'Name the ticket: your last message'"'"'s stamp names no ticket. Write one line that starts "%s PT", the middle dot (U+00B7) and "%s" (the ticket this turn works on, several separated by commas, or "ticket: none" when no ticket owns it), then make the call again. (gene-hooks stamp-gate.sh; Gene 10/31/26: "also write the ticket # you'"'"'re working on - if none, then say ticket: none".)\n' "${clock:-<the PT clock>}" "$form" >&2
   exit 2
 fi
-printf 'Stamp first: your last message opened without the Pacific date and time. Start every message with the stamp: write one line that starts "%s PT", the middle dot (U+00B7) and "ticket: #N" (copy the clock from the latest hook line, never estimate; "ticket: none" when no ticket owns the turn), then make the call again. (gene-hooks stamp-gate.sh; Gene 10/14/26: every message carries the PT stamp; 10/17/26: the date too, mm/dd/yy; 10/31/26: the ticket too.)\n' "${clock:-<the PT clock>}" >&2
+printf 'Stamp first: your last message opened without the Pacific date and time. Start every message with the stamp: write one line that starts "%s PT", the middle dot (U+00B7) and "%s" (copy the clock from the latest hook line, never estimate; "ticket: none" when no ticket owns the turn), then make the call again. (gene-hooks stamp-gate.sh; Gene 10/14/26: every message carries the PT stamp; 10/17/26: the date too, mm/dd/yy; 10/31/26: the ticket too.)\n' "${clock:-<the PT clock>}" "$form" >&2
 exit 2

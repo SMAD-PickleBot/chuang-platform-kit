@@ -74,6 +74,11 @@ check('another ticket read, a longer number, a comment written, or a read in an 
       [bool(turn(ASK, c)) for c in ('gh issue view 2671 --comments', 'gh issue view 26701 --comments', 'gh issue comment 2670 --body-file x')]
       + [bool(turn(ASK, before=['gh issue view 2670 --comments']))], [True] * 4)
 check("a question that names no ticket is about the reply's stamp's", (bool(turn(PLAIN)), turn(PLAIN, 'gh issue view 2670 --comments')), (True, {}))
+LINK = '[o/r#{0}](https://github.com/o/r/issues/{0})'
+FULL = f'12/10/26 9:00 AM PT · ticket: {LINK.format(2670)}, {LINK.format(2671)}: built.\n\nWhich color do you want?'
+check('a stamp naming its tickets by their full links (kit-tickets #244) is read, each of them, and so is a link on the question itself',
+      (G.asked_about(FULL), G.asked_about(f'Should {LINK.format(8)} show it?'), G.asked_about('Should o/r#9 show it?'),
+       bool(turn(FULL, 'gh issue view 2670 --comments'))), (['2670', '2671'], ['8'], ['9'], True))
 check("the wrap-up box's question and AskUserQuestion's count as the reply's",
       [bool(turn('12/10/26 9:00 AM PT · ticket: #7: built.', ask='Build it?')),
        bool(turn('12/10/26 9:00 AM PT · ticket: #7: built.', ('AskUserQuestion', {'questions': [{'question': 'Which for #8?'}]})))], [True, True])

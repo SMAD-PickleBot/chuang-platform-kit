@@ -35,8 +35,8 @@ POINTERS = [
 NUMBERED = re.compile(r'^\s*(?:\*\*)?\d+[.)]\s+\S', re.M)
 QUESTION = re.compile(r'\?(?=[)\]*_]*(?:\s|$))')
 QUOTED = re.compile(r'`[^`\n]*`|"[^"\n]*"|“[^”\n]*”')   # code and someone's words are not the session's question
-TICKET = re.compile(r'(?<![\w&])#(\d+)\b')
-STAMP_TICKET = re.compile(r'·\s*ticket:\s*([^\n:]*)')
+TICKET = re.compile(r'(?:(?<![\w&])|(?<![\w/.:-])[\w.-]+/[\w.-]+)#(\d+)\b')   # "#12", or its full name "owner/repo#12"
+STAMP_TICKET = re.compile(r'·\s*ticket:\s*((?:\[[^\]\n]*\]\([^)\n]*\)|[^\n:\[])*)')
 TURN_BYTES = 8_000_000   # the transcript's tail searched for the turn's reads
 
 

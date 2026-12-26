@@ -6,6 +6,7 @@ Run:  python tests/test-hooks-stamp-reply.py      (prints PASS/FAIL per case and
 import importlib.util
 import json
 import os
+import re
 import bounded
 import sys
 import tempfile
@@ -26,7 +27,18 @@ def check(label, got, want):
         failures.append(label)
 
 
+def link(n, repo='o/r'):
+    return f'[{repo}#{n}](https://github.com/{repo}/issues/{n})'
+
+
+def full(t):
+    """`t` with each short "ticket: #7, #8" written out as links, the one form the hook takes (#244)."""
+    return re.sub(r'(?i)(?<=ticket: )#\d+(?:, #\d+)*', lambda m: ', '.join(link(n) for n in re.findall(r'\d+', m.group(0))), t)
+
+
 def line(kind, content, **kw):
+    if kind == 'assistant':
+        content = [dict(c, text=full(c['text'])) if 'text' in c else c for c in content]
     return json.dumps({'type': kind, 'message': {'content': content}, **kw})
 
 
@@ -70,7 +82,7 @@ check('  the date is required before the time (Gene, 10/17/26: "add date too mm/
 # 1.13.0 (SMADPickleBot #671; Gene, 10/31/26 11:45 AM PT: "also write the ticket # you're working on - if none, then say
 # ticket: none"): both stamps name the ticket.
 check('#671: the opening and the closing stamp each name the ticket, one, several or none',
-      [S.names_ticket(t) for t in ('10/31/26 11:45 AM PT · ticket: #667: done\n\n— 10/31/26 11:45 AM PT · ticket: #667',
+      [S.names_ticket(full(t)) for t in ('10/31/26 11:45 AM PT · ticket: #667: done\n\n— 10/31/26 11:45 AM PT · ticket: #667',
                                    '**10/31/26 11:45 AM PT — Ticket: #669, #244**\n\nok\n\n*— 10/31/26 11:45 AM PT | ticket: none*',
                                    '10/31/26 11:45 AM PT: done\n\n— 10/31/26 11:45 AM PT',
                                    '10/31/26 11:45 AM PT · ticket: #667\n\n— 10/31/26 11:45 AM PT',
@@ -79,7 +91,19 @@ check('#671: the opening and the closing stamp each name the ticket, one, severa
 out = S.decide({}, tail([PROMPT, line('assistant', [{'type': 'text', 'text': '10/13/26 5:49 AM PT\n\nDone.\n\n— 10/13/26 5:49 AM PT'}])]), NOON)
 check('  stamps with no ticket block once, asking for one closing line that names it',
       ((out or {}).get('decision'), 'opening and closing stamp names no ticket' in (out or {}).get('reason', ''),
-       '"— 10/13/26 5:49 AM PT · ticket: #N"' in (out or {}).get('reason', '')), ('block', True, True))
+       '"— 10/13/26 5:49 AM PT · ticket: [OWNER/REPO#N](https://github.com/OWNER/REPO/issues/N)"' in (out or {}).get('reason', '')), ('block', True, True))
+# chuang-platform-kit-tickets #244 (Gene, 12/25/26 11:24 PM PT): the full name as a link, the rule stamp-gate.sh applies
+check('#244: a link, several, a pull request and none are in full; a bare number, alone or beside a link, a name with no '
+      'link, and a link to another ticket are not',
+      ([S.in_full(t) for t in ('[SMAD-PickleBot/SMADPickleBot#3415](https://github.com/SMAD-PickleBot/SMADPickleBot/issues/3415): x',
+                               f'{link(1)}, {link(2, "a-b/c.d")}: both, not #3', '[o/r#5](https://github.com/o/r/pull/5)', 'none: a question')],
+       [S.in_full(t) for t in ('#3414:', f'{link(1)}, #2', 'o/r#5', '[#5](https://github.com/o/r/issues/5)',
+                               '[o/r#5](https://github.com/o/r/issues/6)', '[o/r#5](https://github.com/o/x/issues/5)', 'TBD')]),
+      ([True] * 4, [False] * 7))
+short = json.dumps({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': '10/13/26 5:49 AM PT · ticket: #671\n\nDone.\n\n— 10/13/26 5:49 AM PT · ticket: #671'}]}})
+out = S.decide({}, tail([PROMPT, short]), NOON) or {}
+check('  a reply stamped with bare numbers is held, both ends named', (out.get('decision'), 'opening and closing stamp names no ticket in full' in out.get('reason', '')),
+      ('block', True))
 out = S.decide({}, tail([PROMPT, line('assistant', [{'type': 'text', 'text': '10/13/26 5:49 AM PT · ticket: none\n\nDone.\n\n— 10/13/26 5:49 AM PT'}])]), NOON)
 check('  a closing stamp alone without it blocks too, naming the closing one',
       ((out or {}).get('decision'), "reply's closing stamp names no ticket" in (out or {}).get('reason', '')), ('block', True))
@@ -94,7 +118,7 @@ check('  drift: a minute ahead or a minute behind passes',
       [S.decide({}, reply_at(s), NOON) for s in ('10/13/26 5:50 AM', '10/13/26 5:48 AM')], [None, None])
 out = S.decide({}, reply_at('10/13/26 5:52 AM'), NOON)
 check('  drift: three minutes ahead blocks, naming the clock to copy',
-      (out['decision'], '3 minute(s) ahead' in out['reason'], '"— 10/13/26 5:49 AM PT · ticket: #N"' in out['reason']), ('block', True, True))
+      (out['decision'], '3 minute(s) ahead' in out['reason'], '"— 10/13/26 5:49 AM PT · ticket: [OWNER/REPO#N](https://github.com/OWNER/REPO/issues/N)"' in out['reason']), ('block', True, True))
 out = S.decide({}, reply_at('10/13/26 5:47 AM'), NOON)
 check('  drift: two minutes behind blocks', (out['decision'], '2 minute(s) behind' in out['reason']), ('block', True))
 check('  drift: across midnight by the date', S.drift('x\n— 10/12/26 11:59 PM PT', S.pacific_now(
