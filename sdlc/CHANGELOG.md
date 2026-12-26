@@ -3,6 +3,14 @@
 A change that breaks a function's signature is a minor-version bump and names the host call sites to change. Tags are
 `sdlc-v<version>`, cut from a green main.
 
+## 0.82.0 - 2026-12-26 PT
+
+Additive; no host call site has to change. **A commit that moves a released version must name its ticket**
+(chuang-platform-kit-tickets #248). The kit ships by ticket, and "ship kit" on 12/26/26 shipped nothing: its one waiting
+commit bumped chuang-sdlc and said `Ticket: none`, naming another board's ticket. A board config may now list the files
+that hold its versions (`release.versions`); `tenant_tool.Tool.check` refuses `Ticket: none (why)` on a commit whose
+staged change moves a version line in one of them (`moved_versions`). A board that lists none is unchanged.
+
 ## 0.81.0 - 2026-12-26 PT
 
 No host call site has to change. **An error that comes back after its ticket closed is told, and its card leaves the

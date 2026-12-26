@@ -10,6 +10,7 @@ WARNING and never a failure; an unknown command is the usage and 2.
 Run:  python tests/test-sdlc-tenant-tool.py      (prints PASS/FAIL per case and `N failure(s)`)
 """
 import os
+import subprocess
 import sys
 import tempfile
 import traceback
@@ -132,6 +133,56 @@ def test_the_tools_two_rules_reach_the_check():
         tool().check('x')
         tool(session_rule=True, owner_rule=True).check('x')
     assert seen == [(False, False), (True, True)], seen
+
+
+def _staged(files, before=None):
+    """A real repository whose tool's board releases pyproject.toml and p/plugin.json, `before` committed and `files`
+    staged over it: the tool rooted there."""
+    root = tempfile.mkdtemp()
+
+    def git(*a):
+        subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', *a], cwd=root, check=True, capture_output=True)
+
+    def write(tree):
+        for path, text in tree.items():
+            full = os.path.join(root, *path.split('/'))
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(text)
+        git('add', '-A')
+    git('init', '-q')
+    write(before or {'pyproject.toml': '[project]\nname = "x"\nversion = "1.0.0"\n', 'p/plugin.json': '{\n  "version": "2.0.0"\n}\n',
+                     'other.py': 'a = 1\n'})
+    git('commit', '-q', '--no-verify', '-m', 'first')
+    write(files)
+    t = tool()
+    t.root = root
+    t.config = lambda: dict(CFG, release={'versions': ['pyproject.toml', 'p/plugin.json']})
+    return t
+
+
+def test_a_released_version_with_no_ticket_is_refused():
+    """0.82.0 (#248: "ship kit" shipped nothing, its one commit having said `Ticket: none` with a version bump in it):
+    `Ticket: none` on a commit that moves a released version is refused, naming the file; a named ticket passes, and so
+    does `Ticket: none` on a commit that moves none, on a board that lists no versions, or where git does not answer"""
+    none, named = 'A change\n\nTicket: none (on another board)\n', 'A change\n\nTicket: #7\n'
+    bump = {'pyproject.toml': '[project]\nname = "x"\nversion = "1.1.0"\n'}
+    with Stubs(check=lambda m, run=None, cfg=None, owner_rule=True, session_rule=True: (True, 'passed')):
+        t = _staged(bump)
+        ok, line = t.check(none)
+        assert not ok and 'moves a released version (pyproject.toml)' in line, line
+        assert t.check(named) == (True, 'passed')
+        ok, line = _staged({'p/plugin.json': '{\n  "version": "2.1.0"\n}\n'}).check(none)
+        assert not ok and '(p/plugin.json)' in line, line
+        assert _staged({'other.py': 'version = 2\n'}).check(none) == (True, 'passed')
+        assert _staged({'pyproject.toml': '[project]\nname = "y"\nversion = "1.0.0"\n'}).check(none) == (True, 'passed')
+        t.config = lambda: CFG
+        assert t.check(none) == (True, 'passed')
+    t = _staged(bump)
+
+    def no_git(*a, **k):
+        raise OSError('no git')
+    assert t.moved_versions() == ['pyproject.toml'] and t.moved_versions(run=no_git) == []
 
 
 def test_start_keeps_the_first_start_and_exits_1_on_a_card_that_did_not_move():

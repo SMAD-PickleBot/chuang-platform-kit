@@ -30,6 +30,7 @@ What the autopilot is fed, all best effort and none ever stopping a move or a co
 The record store and the bus are the host project's, reached with the developer's own Google sign-in.
 """
 import os
+import re
 import subprocess
 import sys
 import time
@@ -41,6 +42,10 @@ from . import tickets as T
 
 NO_TICKET = ('tickets: refused, this commit names no ticket. Add a trailer `Ticket: #N` for the issue it works on '
              '(`python scripts/tickets.py new ...` files one), or `Ticket: none (why)` for a commit no work item owns.')
+UNSHIPPED = ('tickets: refused, this commit moves a released version ({files}) and says `Ticket: none`. This board ships '
+             'by ticket, so it would never ship: file its ticket here (`python scripts/tickets.py new ...`), name it as '
+             '`Ticket: #N`, and put another board\'s ticket in the body.')
+VERSION_LINE = re.compile(r'^\+\s*"?version"?\s*[=:]', re.M)   # a pyproject.toml's or a plugin.json's, added by a staged diff
 
 
 def _numbers(args) -> list:
@@ -171,8 +176,30 @@ class Tool:
     # ---- the commands -----------------------------------------------------------------------------------------------
 
     def check(self, message: str) -> tuple:
-        """(ok, line) for a commit message, by tickets.check on this board with the tool's two rules."""
-        return T.check(message, self.run(), self.config(), owner_rule=self.owner_rule, session_rule=self.session_rule)
+        """(ok, line) for a commit message, by tickets.check on this board with the tool's two rules; then a commit
+        that says `Ticket: none (why)` while it moves a version this board releases (moved_versions) is refused, since
+        the board ships by ticket and nothing would ever ship it (0.82.0, chuang-platform-kit-tickets #248)."""
+        ok, line = T.check(message, self.run(), self.config(), owner_rule=self.owner_rule, session_rule=self.session_rule)
+        numbers, reason = _board.ticket_trailers(message)
+        if ok and reason and not numbers:
+            moved = self.moved_versions()
+            if moved:
+                return False, UNSHIPPED.format(files=', '.join(moved))
+        return ok, line
+
+    def moved_versions(self, run=subprocess.run) -> list:
+        """The files of the board config's `release.versions` whose version line the staged commit adds or changes; []
+        for a board that names none, or when git does not answer (a check that cannot run never stops a commit)."""
+        moved = []
+        for path in ((self.config() or {}).get('release') or {}).get('versions') or []:
+            try:
+                got = run(['git', 'diff', '--cached', '--no-color', '--no-ext-diff', '-U0', '--', path], capture_output=True, text=True,
+                          encoding='utf-8', errors='replace', cwd=self.root, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            except OSError:
+                return []
+            if got.returncode == 0 and VERSION_LINE.search(got.stdout or ''):
+                moved.append(path)
+        return moved
 
     def check_file(self, path: str, out=print) -> int:
         """The commit-msg hook: the message checked, and for one that passes naming tickets, each started (the

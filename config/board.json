@@ -67,7 +67,14 @@
   "release": {
     "workflow": "release.yml",
     "ref": "main",
-    "repo": "SMAD-PickleBot/chuang-platform-kit"
+    "repo": "SMAD-PickleBot/chuang-platform-kit",
+    "versions": [
+      "pyproject.toml",
+      "sdlc/pyproject.toml",
+      "alerts/pyproject.toml",
+      "app-pipeline/pyproject.toml",
+      "plugins/gene-hooks/.claude-plugin/plugin.json"
+    ]
   },
   "dock": {
     "branch": "dock",
